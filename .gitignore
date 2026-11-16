@@ -1,0 +1,10 @@
+.venv/
+data/
+*.db
+.env
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Private planning notes (PLAN.md, TEAM_LOG.md)
+notes/
