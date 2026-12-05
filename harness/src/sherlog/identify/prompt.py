@@ -13,6 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from sherlog.llm.schema import strict_schema
 from sherlog.models import PeekReport, RecordShape
 from sherlog.taxonomy import Taxonomy
 
@@ -72,39 +73,8 @@ class IdentifyAnswer(_Answer):
     decision: Literal["answer"] = "answer"
 
 
-def _inline_refs(schema: dict) -> dict:
-    """Inline ``$defs`` references so the schema is self-contained."""
-    defs = schema.pop("$defs", {})
-
-    def walk(node):
-        if isinstance(node, dict):
-            if "$ref" in node:
-                return walk(dict(defs[node["$ref"].rsplit("/", 1)[-1]]))
-            return {k: walk(v) for k, v in node.items() if k not in ("title", "default")}
-        if isinstance(node, list):
-            return [walk(x) for x in node]
-        return node
-
-    out = walk(schema)
-    _require_all(out)
-    return out
-
-
-def _require_all(node) -> None:
-    """Structured outputs: every object lists all its properties as required."""
-    if isinstance(node, dict):
-        if node.get("type") == "object" and "properties" in node:
-            node["required"] = list(node["properties"])
-            node["additionalProperties"] = False
-        for v in node.values():
-            _require_all(v)
-    elif isinstance(node, list):
-        for v in node:
-            _require_all(v)
-
-
 def output_schema() -> dict:
-    return _inline_refs(IdentifyAnswer.model_json_schema())
+    return strict_schema(IdentifyAnswer)
 
 
 def system_prompt(taxonomy: Taxonomy) -> str:

@@ -255,6 +255,133 @@ def cmd_identify(args: argparse.Namespace) -> int:
     return 1 if broken else 0
 
 
+def cmd_ask(args: argparse.Namespace) -> int:
+    """The intended flow: directive + files -> identify -> index -> agent -> explanation."""
+    from sherlog.agent.loop import run_agent
+    from sherlog.agent.query import QueryTool
+    from sherlog.agent.report import render
+    from sherlog.identify.agent import IdentifyTrace, identify_report
+    from sherlog.index.build import build_index
+    from sherlog.llm import tracing
+    from sherlog.llm.claude_code import ClaudeCodeModel
+    from sherlog.runs import RunDir
+    from sherlog.taxonomy import load_taxonomy
+
+    cfg = _config(args)
+    m = cfg.model
+    run = RunDir(args.runs)
+    print(f"run {run.run_id}  ({run.path})")
+    print(f"directive: {args.directive}")
+    run.write_text("directive.txt", args.directive + "\n")
+    base = ClaudeCodeModel(None, m.max_budget_usd_per_call, m.timeout_s, m.effort)
+    status = tracing.configure(cfg.tracing)
+    print(
+        f"model: identify={m.identify_model} agent={args.model or m.agent_model} "
+        f"via claude-code | tracing: {status.reason}"
+    )
+    model = tracing.maybe_traced(base, cfg.tracing, run_id=run.run_id)
+
+    reports = peek_paths(args.paths, cfg)
+    broken = _broken(reports)
+    if broken:
+        _print_broken(broken)
+        return 1
+    taxonomy = load_taxonomy()
+    idents, identify_cost = {}, 0.0
+    for r in reports:
+        rel = run.source_dir(r.source_id).relative_to(run.path)
+        run.write_json(rel / "peek.json", r)
+        if r.depth or r.container or r.physical_type == "empty":
+            continue
+        trace = IdentifyTrace()
+        ident = identify_report(r, model, m.identify_model, taxonomy, trace)
+        idents[r.source_id] = ident
+        identify_cost += sum(x.usage.cost_usd or 0 for x in trace.responses)
+        run.write_json(rel / "identify.json", ident)
+        for req, resp in zip(trace.requests, trace.responses, strict=False):
+            run.log_call(run.path / rel, req, resp, resp.elapsed_s)
+        print(
+            f"identify: {r.filename} -> {ident.type_id} ({ident.type_label}), "
+            f"confidence {ident.verified_confidence:.2f}"
+        )
+
+    # Questions from identify go to the user before anything depends on them.
+    given = list(args.answer)
+    answers: list[tuple[str, str, str]] = []
+    for sid, ident in idents.items():
+        for q in ident.questions_for_user:
+            if given:
+                a = given.pop(0)
+            elif sys.stdin.isatty():
+                a = input(f"\nquestion about {Path(sid).name}: {q}\nyour answer: ").strip()
+            else:
+                a = "(not answered: treat as unknown)"
+            print(f"question: {q}\n  answer: {a}")
+            answers.append((sid, q, a))
+
+    index = build_index(reports, idents, run.path / "index", cfg)
+    catalog = index.catalog()
+    run.write_json("index/catalog.json", catalog)
+    print(f"index: {len(index.tables)} table(s), {len(index.skipped)} source(s) not indexed")
+
+    context = "\n".join(
+        f"- {sid}: {i.type_label} ({i.type_id})" for sid, i in idents.items()
+    ) + "".join(f"\n- user answered about {Path(s).name}: {q} -> {a}" for s, q, a in answers)
+    tool = QueryTool(str(index.db_path))
+    agent_model = args.model or m.agent_model
+    try:
+        agent = run_agent(
+            args.directive,
+            context,
+            catalog,
+            tool,
+            model,
+            agent_model,
+            run.run_id,
+            args.max_steps or m.agent_max_steps,
+            args.budget_usd or m.agent_budget_usd,
+        )
+    finally:
+        tool.close()
+    for req, resp in zip(agent.requests, agent.responses, strict=False):
+        run.log_call(run.path / "agent", req, resp, resp.elapsed_s)
+    for s in agent.steps:
+        print(f"step {s.n}: {s.thought}")
+        if s.sql:
+            print(f"  sql: {' '.join(s.sql.split())[:160]}")
+            print(f"  -> {(s.result or '').splitlines()[-1] if s.result else ''}")
+    run.write_json("agent/steps.json", [s.__dict__ for s in agent.steps])
+    run.write_json(
+        "agent/answer.json",
+        {
+            "answer": agent.answer.model_dump() if agent.answer else None,
+            "checked_findings": [c.__dict__ for c in agent.checked],
+            "forced": agent.forced,
+            "cost_usd": agent.cost_usd,
+        },
+    )
+    md = render(
+        run.run_id,
+        args.directive,
+        reports,
+        idents,
+        answers,
+        index,
+        agent,
+        agent_model,
+        identify_cost,
+    )
+    path = run.write_text("conversation.md", md)
+    a = agent.answer
+    print("\n" + "=" * 78 + "\nANSWER\n" + "=" * 78)
+    print(a.explanation.strip())
+    print("\nfindings checked by code:")
+    for c in agent.checked:
+        print(f"  [{c.status.upper()}] {c.claim}")
+    print(f"\nconversation: {path}\nrun folder:   {run.path}")
+    return 0
+
+
 def cmd_not_yet(milestone: str):
     def run(args: argparse.Namespace) -> int:
         print(f"sherlog {args.command}: arrives in milestone {milestone}", file=sys.stderr)
@@ -301,6 +428,21 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--directive", default="")
     common(sp)
     sp.set_defaults(func=cmd_not_yet("M5"))
+
+    sp = sub.add_parser("ask", help="directive + files -> identify, index, agent, answer")
+    sp.add_argument("paths", nargs="+")
+    sp.add_argument("--directive", required=True)
+    sp.add_argument(
+        "--answer",
+        action="append",
+        default=[],
+        help="answer to identify's questions, in order (else asked interactively)",
+    )
+    sp.add_argument("--model", help="agent model (default [model] agent_model)")
+    sp.add_argument("--max-steps", type=int, help="agent step budget")
+    sp.add_argument("--budget-usd", type=float, help="agent cost budget (list-price estimate)")
+    sp.add_argument("--runs", default=str(HARNESS_ROOT / "runs"), help="run directory root")
+    sp.set_defaults(func=cmd_ask)
 
     sp = sub.add_parser("eval", help="scoreboard")
     sp.add_argument("stage", choices=["peek", "identify"])
