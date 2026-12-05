@@ -1,0 +1,44 @@
+[project]
+name = "sherlog"
+version = "0.1.0"
+description = "Sherlog harness: stage 0 (peek) and stage 1 (identify) for arbitrary evidence files."
+requires-python = ">=3.14"
+dependencies = [
+    "drain3>=0.9.11",
+    "evtx>=0.15.0",
+    "langsmith>=0.16.3",
+    "magika>=1.0.3",
+    "pydantic>=2.14.4",
+    "python-magic>=0.4.27",
+    "pyyaml>=6.0.4",
+]
+
+[project.scripts]
+sherlog = "sherlog.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    "error",
+    # third-party, fixed upstream later: not ours to silence more broadly
+    "ignore:.asyncio.iscoroutinefunction. is deprecated:DeprecationWarning:langsmith.*",
+]
+markers = ["samples: needs the git-ignored samples/ folder (skipped when missing)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+extend-select = ["I", "B", "UP", "SIM", "RUF"]

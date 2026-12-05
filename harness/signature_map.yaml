@@ -1,0 +1,14 @@
+# Detector signature id -> taxonomy id(s). Filled in M3 when signatures/ is vendored.
+#
+# Signature ids are "<source>:<id inside that source>":
+#   lnav:<format name>          signatures/lnav/*.json        (log format definitions)
+#   grok:<pattern name>         signatures/grok/              (confirmer, not a detector)
+#   plaso:<plugin>              signatures/plaso_sqlite/*.yaml (SQLite table/column schemas)
+#   leapp:<module>              signatures/leapp/*.yaml       (artifact paths + schemas)
+#   local:<entry id>            signatures/local/*.yaml       (our own gap-fillers, data only)
+#   libmagic:<mime type>        physical layer
+#
+# Rules: every taxonomy id here must exist in taxonomy.yaml (tested). A signature may map
+# to several ids (e.g. lnav:syslog_log is the envelope of many products); the model decides.
+version: 1
+map: {}

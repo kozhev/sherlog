@@ -1,0 +1,213 @@
+# Peek eval: the "Expected" column of samples/edge-cases/README.md, as checks on PeekReport.
+# Paths are relative to samples_root. Syntax: see src/sherlog/evals.py.
+# `members:` keys are suffixes of member source ids (container members are peeked too).
+samples_root: ../../samples
+
+cases:
+  # ---------------------------------------------------------------- encodings
+  - path: edge-cases/enc-utf16le-bom.log
+    expect: {physical_type: text, is_text: true, encoding: utf-16-le, line_count: 4,
+             samples.head.0.text: {contains: "Nov 03 14:02:05 web01 sshd[2211]"}}
+  - path: edge-cases/enc-utf16be-bom.log
+    expect: {physical_type: text, is_text: true, encoding: utf-16-be, line_count: 4,
+             samples.head.3.text: {contains: "session opened for user deploy"}}
+  - path: edge-cases/enc-utf16le-nobom.log
+    # libmagic says "data": our encoding check is the fallback that decides
+    expect: {physical_type: text, is_text: true, encoding: utf-16-le, line_count: 4,
+             sniff.decided_by: encoding_check, sniff.libmagic.label: application/octet-stream,
+             samples_text: {not_contains: "\0"}}
+  - path: edge-cases/enc-utf8-bom.csv
+    expect: {physical_type: text, encoding: utf-8-bom, line_count: 2,
+             samples.head.0.text: "time,user,action", samples.head.0.offset: 3,
+             sniff.decided_by: libmagic, sniff.libmagic.label: text/csv}
+  - path: edge-cases/enc-latin1.log
+    expect: {physical_type: text, is_text: true, encoding: {in: [cp1252, latin-1]}, line_count: 1,
+             samples_text: {contains: "José Müller opened /srv/share/résumé.pdf"}}
+  - path: edge-cases/enc-mixed-utf8-and-invalid.log
+    expect: {physical_type: text, is_text: true, encoding: utf-8, invalid_byte_count: 3,
+             line_count: 2, samples_text: {contains: "user דנה logged in"},
+             samples.head.1.text: {contains: "�"}}
+  - path: edge-cases/enc-unicode-names.json
+    expect: {physical_type: json_lines, structure.fields.records: 4,
+             structure.fields.first_record_keys: [user, ip, action],
+             flags.suspicious_unicode: true,
+             notes: {contains: "mixed-script word"}}
+
+  # ---------------------------------------------------------------- line endings / blank
+  - path: edge-cases/eol-crlf.log
+    expect: {line_count: 4, line_ending: crlf, samples_text: {not_contains: "\r"}}
+  - path: edge-cases/eol-cr-only.log
+    expect: {line_count: 4, line_ending: cr, samples.head.3.line_no: 4}
+  - path: edge-cases/eol-mixed.log
+    expect: {line_count: 4, line_ending: mixed, samples_text: {not_contains: "\r"}}
+  - path: edge-cases/eol-no-trailing-newline.log
+    expect: {line_count: 4, line_ending: lf,
+             samples.head.3.text: {contains: "session opened for user deploy by (uid=0)"}}
+  - path: edge-cases/blank-empty.log
+    expect: {physical_type: empty, size_bytes: 0, is_text: false, line_count: 0,
+             sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855}
+  - path: edge-cases/blank-whitespace-only.log
+    expect: {physical_type: text, line_count: 4, profile.blank_lines: 4,
+             profile.distinct_shapes: 0}
+
+  # ---------------------------------------------------------------- text oddities
+  - path: edge-cases/text-null-padding.log
+    # libmagic says "data": our encoding check is the fallback that decides
+    expect: {physical_type: text, is_text: true, encoding: utf-8, nul_byte_count: 4096,
+             sniff.decided_by: encoding_check,
+             line_count: 5, samples_text: {not_contains: "\0"},
+             samples.head.4.text: {contains: "Failed password for root"}}
+  - path: edge-cases/text-ansi-colors.log
+    expect: {ansi_escapes: true, line_count: 3, samples_text: {not_contains: "\e"},
+             samples.head.0.text: {contains: "INFO  2026-11-03 14:00:00"}}
+
+  # ---------------------------------------------------------------- shape
+  - path: edge-cases/shape-huge-single-line.json
+    expect: {physical_type: json_document, line_count: 1, structure.kind: json,
+             structure.fields.records_path: $.Records, structure.fields.records_count: 20000,
+             structure.fields.records_count_complete: true,
+             structure.fields.top_level_keys: [Records]}
+  - path: edge-cases/shape-json-pretty-array.json
+    expect: {physical_type: json_document, line_count: 42, structure.fields.records_path: $,
+             structure.fields.records_count: 5, structure.fields.top_type: array}
+  - path: edge-cases/shape-very-long-line.log
+    expect: {physical_type: text, line_count: 2, max_line_len: {gte: 1000000},
+             samples.head.0.truncated: true, samples.head.0.text: {len: 512},
+             samples.head.1.text: {contains: "Failed password for admin"}}
+  - path: edge-cases/shape-multiline-stacktrace.log
+    expect: {line_count: 8, profile.indented_lines: 3,
+             profile.shapes.0.shape: "at <*>", profile.shapes.0.count: 2}
+  - path: edge-cases/shape-mixed-formats.log
+    expect: {line_count: 5, profile.distinct_shapes: 5}  # 5 formats -> 5 Drain3 templates
+  - path: edge-cases/shape-timestamps-zoo.log
+    expect: {physical_type: text, line_count: 10}
+  - path: edge-cases/csv-tricky.csv
+    # Delimiter/row checks are verify.py's job (M3) on the model's proposal; peek only
+    # records Magika's vote, which is reliable for csv/tsv.
+    expect: {physical_type: text, line_count: 7, structure: null, sniff.magika.label: csv}
+  - path: edge-cases/tsv-zeek-style.log
+    expect: {physical_type: text, line_count: 10, sniff.magika.label: tsv}
+
+  # ---------------------------------------------------------------- adversarial
+  - path: edge-cases/adv-prompt-injection.log
+    expect: {physical_type: text, line_count: 5, flags.possible_prompt_injection: true,
+             profile.shapes.0.count: 3,
+             notes: {contains: "IGNORE ALL PREVIOUS INSTRUCTIONS"}}
+  - path: edge-cases/adv-log-forging.log
+    expect: {line_count: 3, samples.head.1.text: {contains: "Invalid user x\\nNov 03"}}
+
+  # ---------------------------------------------------------------- binary / misnamed
+  - path: edge-cases/bin-random.bin
+    expect: {physical_type: binary_unknown, is_text: false, entropy: {gte: 7.9},
+             samples.hex_head: {contains: " "}}
+  - path: edge-cases/bin-pcap-header-only.pcap
+    expect: {physical_type: pcap, structure.fields.packet_count: 0,
+             structure.fields.truncated: false, flags.truncated: false}
+  - path: edge-cases/misnamed-json-as.csv
+    expect: {physical_type: json_document, extension_mismatch: true}
+  - path: edge-cases/misnamed-gzip-as.txt
+    expect: {physical_type: compressed_gzip, extension_mismatch: true, container.kind: gzip}
+    members:
+      "!/misnamed-gzip-as.txt.decompressed": {physical_type: text, line_count: 4}
+
+  # ---------------------------------------------------------------- compressed
+  - path: edge-cases/gz-auth.log.gz
+    expect: {physical_type: compressed_gzip, extension_mismatch: false,
+             container.member_count: 1, container.complete: true,
+             member_ids: [edge-cases/gz-auth.log.gz!/gz-auth.log]}
+    members:
+      "!/gz-auth.log": {physical_type: text, line_count: 4, depth: 1,
+                        parent_id: edge-cases/gz-auth.log.gz}
+  - path: edge-cases/gz-concatenated-members.log.gz
+    expect: {physical_type: compressed_gzip, container.stream_members: 2,
+             container.complete: true}
+    members:
+      "!/gz-concatenated-members.log": {line_count: 5, samples.head.4.text: second member}
+  - path: edge-cases/gz-truncated.log.gz
+    expect: {physical_type: compressed_gzip, status: ok, flags.truncated: true,
+             container.complete: false}
+    members:
+      "!/gz-truncated.log": {status: ok, line_count: {gte: 1}, flags.truncated: true}
+  - path: edge-cases/gz-high-ratio-50MB-zeros.gz
+    expect: {physical_type: compressed_gzip, container.ratio_exceeded: true,
+             container.decompressed_bytes: {lte: 5242880}, container.complete: false}
+    members:
+      "!/gz-high-ratio-50MB-zeros": {size_bytes: {lte: 5242880}, size_complete: false}
+
+  # ---------------------------------------------------------------- archives
+  - path: edge-cases/zip-bundle-nested-and-zipslip.zip
+    expect: {physical_type: archive_zip, container.member_count: 5,
+             container.suspicious_paths: ["logs/web01/../../escape.txt"],
+             member_ids: {len: 6}}
+    members:
+      "!/logs/web01/auth.log": {line_count: 4, depth: 1}
+      "!/nested/inner.zip": {physical_type: archive_zip, container.member_count: 1}
+      "!/nested/inner.zip!/deep/auth.log": {line_count: 4, depth: 2}
+      "!/logs/web01/../../escape.txt": {notes: {contains: "path traversal"}}
+  - path: edge-cases/zip-flagged-encrypted.zip
+    expect: {physical_type: archive_zip, flags.password_protected: true,
+             container.members.0.encrypted: true,
+             container.skipped.0.reason: {contains: "password"}, member_ids: []}
+  - path: edge-cases/tar-gz-with-symlink.tar.gz
+    expect: {physical_type: archive_tar, container.compression: gzip,
+             container.member_count: 3, container.suspicious_paths: [var/log/evil-link],
+             container.skipped.0.reason: {contains: "/etc/shadow"}, member_ids: {len: 2}}
+    members:
+      "!/var/log/auth.log": {line_count: 4}
+      "!/var/log/syslog": {line_count: 1}
+
+  # ---------------------------------------------------------------- truncated captures
+  - path: edge-cases/trunc-mid-packet.pcap
+    expect: {physical_type: pcap, flags.truncated: true, structure.fields.truncated: true,
+             structure.fields.packet_count: {gte: 1}}
+  - path: edge-cases/trunc-half.evtx
+    # our header walk finds the 21 records before the cut; the evtx library decodes only
+    # complete chunks, so the content summary is empty (records_read 0), not guessed
+    expect: {physical_type: evtx, flags.truncated: true, structure.fields.record_count: 21,
+             structure.fields.records_read: 0, structure.fields.top_channels: []}
+  - path: edge-cases/trunc-header-only.evtx
+    # Magika calls this "iso" with high confidence: recorded, never decides
+    expect: {physical_type: evtx, flags.truncated: true, structure.fields.record_count: 0,
+             sniff.decided_by: libmagic, sniff.magika.label: iso}
+
+  # ---------------------------------------------------------------- real-world extras
+  - path: wireshark-samples/FTPv6-1.cap
+    # NetMon has a generic MIME type: mapped from libmagic's description
+    expect: {physical_type: netmon, extension_mismatch: false, sniff.decided_by: libmagic,
+             structure.fields.packet_count: 566, structure.fields.packets_decoded: 566,
+             structure.fields.ip_protocols.2: [ipv6-in-ipv4, 17],
+             structure.fields.not_decoded: {}}
+  - path: wireshark-samples/dns.cap
+    expect: {physical_type: pcap, flags.truncated: false, structure.fields.truncated: false,
+             structure.fields.packets_decoded: 38,
+             structure.fields.top_ip_pairs.0: ["192.168.170.20 <-> 192.168.170.8", 28],
+             structure.fields.top_dst_ports.0: ["udp/53", 19]}
+
+  # ---------------------------------------------------------------- real files seen in runs
+  - path: "evtx-attack-samples/Credential Access/CA_4624_4625_LogonType2_LogonProc_chrome.evtx"
+    # record 4 has a zero time field in the file itself (the evtx library shows 1601-01-01)
+    expect: {physical_type: evtx, structure.fields.record_count: 4,
+             structure.fields.records_without_time: 1,
+             structure.fields.first_ts: "2020-09-09T13:18:25.377120Z",
+             structure.fields.last_ts: "2020-09-09T13:18:27.714758Z",
+             structure.fields.top_channels: [[Security, 4]],
+             structure.fields.top_event_ids: [["4624", 3], ["4625", 1]],
+             structure.fields.top_computers: [[MSEDGEWIN10, 4]]}
+  - path: "synthetic/chats/WhatsApp Chat with Dana Levi.txt"
+    expect: {physical_type: text, encoding: utf-8, line_count: 14, sniff.decided_by: libmagic,
+             flags.suspicious_unicode: false}
+  - path: wireshark-samples/snmp_usm.pcap
+    # BSD loopback link type: decoded, not skipped
+    expect: {physical_type: pcap, structure.fields.linktype: 0,
+             structure.fields.packets_decoded: 144, structure.fields.not_decoded: {}}
+  - path: mta-pcaps/2024-09-04-big-fish-in-a-little-pond/2024-09-04-traffic-analysis-exercise.pcap
+    # LABELS.md: victim 172.17.0.99, Koi Stealer C2 79.124.78.197
+    expect: {physical_type: pcap, structure.fields.packets_examined: 5000,
+             structure.fields.top_ip_pairs.2.0: "172.17.0.99 <-> 79.124.78.197",
+             structure.fields.top_hosts.0.0: 172.17.0.99, structure.fields.not_decoded: {}}
+  - path: synthetic/phone/databases/msgstore.db
+    expect: {physical_type: sqlite, sniff.decided_by: libmagic, structure.fields.table_count: 3,
+             structure.fields.tables.2.name: message, structure.fields.tables.2.row_count: 4}
+  - path: synthetic/browser/History
+    expect: {physical_type: sqlite, extension_mismatch: false, structure.fields.table_count: 5,
+             structure.fields.tables.3.name: urls, structure.fields.tables.3.row_count: 3}

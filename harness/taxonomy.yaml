@@ -1,0 +1,575 @@
+# Sherlog taxonomy v1: canonical file types.
+# The model picks one of these ids (or answers "new:<proposed.id>" when nothing fits).
+# fields: category, label, aliases, physical (physical types this can be), default_parser.
+# Which detector signatures point at a type lives in signature_map.yaml, not here.
+version: 1
+
+categories:
+  log: Plain-text or structured machine logs (syslog, web, application, firewall)
+  cloud: Cloud provider audit and activity logs
+  eventlog: Operating-system event logs in binary formats
+  capture: Network packet captures
+  chat: Messaging exports and chat databases
+  email: Email messages and mailboxes
+  document: Office documents, PDFs and other prose
+  spreadsheet: Tabular office documents
+  finance: Bank statements and transaction exports
+  browser: Browser history, cookies and downloads
+  location: Location history and GPS tracks
+  calendar: Calendars and events
+  contacts: Address books
+  image: Photos and other images
+  executable: Programs and libraries
+  source_code: Source code and scripts
+  config: Configuration files
+  shell: Shell histories and terminal transcripts
+  database: Databases whose purpose is not identified more precisely
+  archive: Containers (their members are identified on their own)
+  generic: Recognized format, unknown purpose
+
+types:
+  # ------------------------------------------------------------------ log
+  - id: log.syslog
+    category: log
+    label: Syslog (RFC 3164 / 5424), mixed programs
+    aliases: [syslog, messages, /var/log/messages]
+    physical: [text]
+    default_parser: syslog
+  - id: log.syslog.sshd
+    category: log
+    label: OpenSSH server log (sshd lines in syslog / auth.log)
+    aliases: [sshd, auth.log, secure, log.syslog.linux_auth]
+    physical: [text]
+    default_parser: syslog
+  - id: log.syslog.linux_auth
+    category: log
+    label: Linux authentication log (sshd, sudo, PAM, su)
+    aliases: [auth.log, secure]
+    physical: [text]
+    default_parser: syslog
+  - id: log.syslog.linux_kernel
+    category: log
+    label: Linux kernel / iptables / UFW log lines
+    aliases: [kern.log, iptables, ufw, netfilter]
+    physical: [text]
+    default_parser: syslog_kv
+  - id: log.syslog.cisco_ios
+    category: log
+    label: Cisco IOS switch/router syslog (%FACILITY-SEV-MNEMONIC)
+    aliases: [cisco ios, catalyst]
+    physical: [text]
+    default_parser: cisco_syslog
+  - id: log.firewall.cisco_asa
+    category: log
+    label: Cisco ASA / FTD firewall syslog (%ASA-n-NNNNNN)
+    aliases: [asa, ftd, firepower]
+    physical: [text]
+    default_parser: cisco_syslog
+  - id: log.firewall.panos.traffic
+    category: log
+    label: Palo Alto PAN-OS traffic log (syslog + CSV)
+    aliases: [palo alto, pan-os traffic]
+    physical: [text]
+    default_parser: panos_csv
+  - id: log.firewall.panos.threat
+    category: log
+    label: Palo Alto PAN-OS threat log (syslog + CSV)
+    aliases: [pan-os threat]
+    physical: [text]
+    default_parser: panos_csv
+  - id: log.firewall.panos.globalprotect
+    category: log
+    label: Palo Alto GlobalProtect log (syslog + CSV)
+    aliases: [globalprotect]
+    physical: [text]
+    default_parser: panos_csv
+  - id: log.firewall.fortigate
+    category: log
+    label: Fortinet FortiGate log (key=value)
+    aliases: [fortigate, fortios]
+    physical: [text]
+    default_parser: key_value
+  - id: log.firewall.sophos_xg
+    category: log
+    label: Sophos XG firewall log (key=value)
+    aliases: [sophos]
+    physical: [text]
+    default_parser: key_value
+  - id: log.firewall.juniper_srx
+    category: log
+    label: Juniper SRX flow log (RFC 5424 structured data)
+    aliases: [junos, srx]
+    physical: [text]
+    default_parser: syslog5424
+  - id: log.firewall.checkpoint
+    category: log
+    label: Check Point firewall log (RFC 5424, key:"value")
+    aliases: [check point]
+    physical: [text]
+    default_parser: syslog5424
+  - id: log.firewall.generic_csv
+    category: log
+    label: Firewall connection table (CSV, ports/actions)
+    aliases: [firewall csv]
+    physical: [text]
+    default_parser: csv
+  - id: log.cef
+    category: log
+    label: ArcSight Common Event Format (CEF)
+    aliases: [cef, arcsight]
+    physical: [text]
+    default_parser: cef
+  - id: log.dns.cisco_umbrella
+    category: log
+    label: Cisco Umbrella DNS log (CSV, no header)
+    aliases: [umbrella dns, opendns]
+    physical: [text]
+    default_parser: csv
+  - id: log.proxy.cisco_umbrella
+    category: log
+    label: Cisco Umbrella proxy log (CSV, no header)
+    aliases: [umbrella proxy]
+    physical: [text]
+    default_parser: csv
+  - id: log.ids.suricata_eve
+    category: log
+    label: Suricata EVE JSON (one event per line)
+    aliases: [suricata, eve.json]
+    physical: [json_lines]
+    default_parser: json_lines
+  - id: log.zeek
+    category: log
+    label: Zeek (Bro) TSV log with #fields header
+    aliases: [zeek, bro, conn.log]
+    physical: [text]
+    default_parser: zeek_tsv
+  - id: log.web.access
+    category: log
+    label: Web server access log (Apache/nginx common or combined)
+    aliases: [apache access, nginx access, access.log, clf]
+    physical: [text]
+    default_parser: clf
+  - id: log.web.apache_error
+    category: log
+    label: Apache error log
+    aliases: [error.log]
+    physical: [text]
+    default_parser: regex_line
+  - id: log.web.iis
+    category: log
+    label: Microsoft IIS W3C extended log
+    aliases: [iis, w3c]
+    physical: [text]
+    default_parser: w3c
+  - id: log.app.java
+    category: log
+    label: Java application log (log4j/logback, multi-line stack traces)
+    aliases: [log4j, logback]
+    physical: [text]
+    default_parser: multiline_regex
+  - id: log.app.generic
+    category: log
+    label: Application log (timestamped lines, unknown product)
+    aliases: [app log]
+    physical: [text, json_lines]
+    default_parser: regex_line
+  - id: log.hadoop.hdfs
+    category: log
+    label: Hadoop HDFS log
+    aliases: [hdfs]
+    physical: [text]
+    default_parser: regex_line
+  - id: log.supercomputer.bgl
+    category: log
+    label: BlueGene/L RAS log
+    aliases: [bgl]
+    physical: [text]
+    default_parser: regex_line
+  - id: log.windows.text_export
+    category: log
+    label: Windows event log exported as text/CSV
+    aliases: [eventlog csv]
+    physical: [text]
+    default_parser: csv
+  # ------------------------------------------------------------------ cloud
+  - id: cloud.aws.cloudtrail
+    category: cloud
+    label: AWS CloudTrail (S3 delivery, {"Records":[...]})
+    aliases: [cloudtrail]
+    physical: [json_document, json_lines]
+    default_parser: json_records
+  - id: cloud.aws.cloudtrail.ocsf
+    category: cloud
+    label: AWS CloudTrail in OCSF form (Amazon Security Lake)
+    aliases: [ocsf, security lake]
+    physical: [json_lines, json_document]
+    default_parser: json_lines
+  - id: cloud.azure.entra_audit
+    category: cloud
+    label: Microsoft Entra ID (Azure AD) audit / sign-in log
+    aliases: [azure ad, entra id]
+    physical: [json_lines, json_document]
+    default_parser: json_lines
+  - id: cloud.m365.unified_audit
+    category: cloud
+    label: Microsoft 365 unified audit log
+    aliases: [o365, m365 audit]
+    physical: [json_lines, json_document]
+    default_parser: json_lines
+  - id: cloud.okta.system_log
+    category: cloud
+    label: Okta System Log
+    aliases: [okta]
+    physical: [json_lines, json_document]
+    default_parser: json_lines
+  - id: cloud.gcp.audit
+    category: cloud
+    label: Google Cloud audit log
+    aliases: [gcp audit, stackdriver]
+    physical: [json_lines, json_document]
+    default_parser: json_lines
+  - id: cloud.google_workspace.audit
+    category: cloud
+    label: Google Workspace audit / login log
+    aliases: [gsuite, workspace audit]
+    physical: [json_lines, json_document]
+    default_parser: json_lines
+  # ------------------------------------------------------------------ eventlog
+  - id: eventlog.windows.evtx
+    category: eventlog
+    label: Windows event log (EVTX), channel not determined
+    aliases: [evtx]
+    physical: [evtx]
+    default_parser: evtx
+  - id: eventlog.windows.evtx.security
+    category: eventlog
+    label: Windows Security event log (EVTX)
+    aliases: [security.evtx]
+    physical: [evtx]
+    default_parser: evtx
+  - id: eventlog.windows.evtx.system
+    category: eventlog
+    label: Windows System event log (EVTX)
+    aliases: [system.evtx]
+    physical: [evtx]
+    default_parser: evtx
+  - id: eventlog.windows.evtx.sysmon
+    category: eventlog
+    label: Windows Sysmon operational log (EVTX)
+    aliases: [sysmon]
+    physical: [evtx]
+    default_parser: evtx
+  - id: eventlog.windows.evtx.powershell
+    category: eventlog
+    label: Windows PowerShell operational log (EVTX)
+    aliases: [powershell evtx]
+    physical: [evtx]
+    default_parser: evtx
+  - id: eventlog.windows.etl
+    category: eventlog
+    label: Windows ETW trace (ETL)
+    aliases: [etl, etw]
+    physical: [etl]
+    default_parser: etl
+  # ------------------------------------------------------------------ capture
+  - id: capture.pcap
+    category: capture
+    label: Packet capture (pcap)
+    aliases: [pcap, tcpdump]
+    physical: [pcap]
+    default_parser: pcap
+  - id: capture.pcapng
+    category: capture
+    label: Packet capture (pcapng)
+    aliases: [pcapng]
+    physical: [pcapng]
+    default_parser: pcap
+  - id: capture.netmon
+    category: capture
+    label: Microsoft Network Monitor capture
+    aliases: [netmon, .cap]
+    physical: [netmon]
+    default_parser: netmon
+  # ------------------------------------------------------------------ chat
+  - id: chat.whatsapp.android
+    category: chat
+    label: WhatsApp chat export (Android text format)
+    aliases: [whatsapp android]
+    physical: [text]
+    default_parser: whatsapp_text
+  - id: chat.whatsapp.ios
+    category: chat
+    label: WhatsApp chat export (iOS text format)
+    aliases: [whatsapp ios]
+    physical: [text]
+    default_parser: whatsapp_text
+  - id: chat.whatsapp.msgstore
+    category: chat
+    label: WhatsApp Android message database (msgstore.db)
+    aliases: [msgstore.db]
+    physical: [sqlite]
+    default_parser: sqlite_tables
+  - id: chat.telegram.json
+    category: chat
+    label: Telegram Desktop export (result.json)
+    aliases: [telegram]
+    physical: [json_document]
+    default_parser: json_records
+  - id: chat.discord.json
+    category: chat
+    label: Discord chat export (JSON)
+    aliases: [discord]
+    physical: [json_document]
+    default_parser: json_records
+  - id: chat.slack.json
+    category: chat
+    label: Slack export (per-channel JSON)
+    aliases: [slack]
+    physical: [json_document]
+    default_parser: json_records
+  - id: chat.ios.sms_db
+    category: chat
+    label: iOS Messages database (sms.db)
+    aliases: [sms.db, imessage]
+    physical: [sqlite]
+    default_parser: sqlite_tables
+  # ------------------------------------------------------------------ email
+  - id: email.eml
+    category: email
+    label: Email message (RFC 822 / .eml)
+    aliases: [eml, rfc822]
+    physical: [text]
+    default_parser: email
+  - id: email.mbox
+    category: email
+    label: Mailbox (mbox, "From " separated)
+    aliases: [mbox]
+    physical: [text]
+    default_parser: mbox
+  - id: email.outlook_msg
+    category: email
+    label: Outlook message (.msg, OLE)
+    aliases: [msg]
+    physical: [office_ole]
+    default_parser: outlook_msg
+  # ------------------------------------------------------------------ documents
+  - id: document.pdf
+    category: document
+    label: PDF document
+    aliases: [pdf]
+    physical: [pdf]
+    default_parser: pdf_text
+  - id: document.docx
+    category: document
+    label: Word document (.docx)
+    aliases: [docx, word]
+    physical: [office_ooxml]
+    default_parser: docx_text
+  - id: document.pptx
+    category: document
+    label: PowerPoint presentation (.pptx)
+    aliases: [pptx]
+    physical: [office_ooxml]
+    default_parser: pptx_text
+  - id: document.legacy_office
+    category: document
+    label: Legacy Office document (OLE .doc/.xls/.ppt)
+    aliases: [doc, xls, ppt]
+    physical: [office_ole]
+    default_parser: ole_text
+  - id: document.markdown
+    category: document
+    label: Markdown / plain prose
+    aliases: [markdown, readme]
+    physical: [text]
+    default_parser: text
+  - id: document.html
+    category: document
+    label: HTML page
+    aliases: [html]
+    physical: [html, xml]
+    default_parser: html_text
+  - id: spreadsheet.xlsx
+    category: spreadsheet
+    label: Excel workbook (.xlsx)
+    aliases: [xlsx, excel]
+    physical: [office_ooxml]
+    default_parser: xlsx_rows
+  # ------------------------------------------------------------------ personal data
+  - id: finance.bank_statement.csv
+    category: finance
+    label: Bank statement / transactions export (CSV)
+    aliases: [bank csv, transactions]
+    physical: [text]
+    default_parser: csv
+  - id: browser.chrome.history
+    category: browser
+    label: Chrome/Chromium History database
+    aliases: [chrome history]
+    physical: [sqlite]
+    default_parser: sqlite_tables
+  - id: browser.firefox.places
+    category: browser
+    label: Firefox places.sqlite
+    aliases: [firefox history]
+    physical: [sqlite]
+    default_parser: sqlite_tables
+  - id: location.gpx
+    category: location
+    label: GPS track (GPX)
+    aliases: [gpx]
+    physical: [xml]
+    default_parser: gpx
+  - id: location.google_takeout
+    category: location
+    label: Google Takeout location history (JSON)
+    aliases: [location history, records.json]
+    physical: [json_document]
+    default_parser: json_records
+  - id: calendar.ics
+    category: calendar
+    label: iCalendar (.ics)
+    aliases: [ics, ical]
+    physical: [text]
+    default_parser: ics
+  - id: contacts.vcf
+    category: contacts
+    label: vCard contacts (.vcf)
+    aliases: [vcard]
+    physical: [text]
+    default_parser: vcf
+  - id: image.photo
+    category: image
+    label: Photo (JPEG/HEIC, usually with EXIF)
+    aliases: [jpeg, photo]
+    physical: [image]
+    default_parser: exif
+  - id: image.graphic
+    category: image
+    label: Image (PNG/GIF/BMP, screenshot or graphic)
+    aliases: [png, screenshot]
+    physical: [image]
+    default_parser: exif
+  # ------------------------------------------------------------------ programs
+  - id: executable.elf
+    category: executable
+    label: ELF executable or library (Linux)
+    aliases: [elf]
+    physical: [executable_elf]
+    default_parser: none
+  - id: executable.pe
+    category: executable
+    label: PE executable or DLL (Windows)
+    aliases: [exe, dll, pe]
+    physical: [executable_pe]
+    default_parser: none
+  - id: executable.macho
+    category: executable
+    label: Mach-O executable (macOS)
+    aliases: [macho]
+    physical: [executable_macho]
+    default_parser: none
+  - id: source_code.python
+    category: source_code
+    label: Python source
+    aliases: [python, .py]
+    physical: [text, script]
+    default_parser: none
+  - id: source_code.powershell
+    category: source_code
+    label: PowerShell script
+    aliases: [ps1, powershell]
+    physical: [text, script]
+    default_parser: none
+  - id: source_code.shell
+    category: source_code
+    label: Shell script
+    aliases: [bash script, sh]
+    physical: [text, script]
+    default_parser: none
+  - id: source_code.notebook
+    category: source_code
+    label: Jupyter notebook
+    aliases: [ipynb]
+    physical: [json_document]
+    default_parser: none
+  - id: config.yaml
+    category: config
+    label: YAML configuration
+    aliases: [yaml, yml]
+    physical: [text]
+    default_parser: none
+  - id: config.ini
+    category: config
+    label: INI / TOML / .conf configuration
+    aliases: [ini, toml, conf]
+    physical: [text]
+    default_parser: none
+  - id: config.git
+    category: config
+    label: Git metadata (config, refs, index, packs)
+    aliases: [.git]
+    physical: [text, binary_unknown]
+    default_parser: none
+  - id: shell.bash_history
+    category: shell
+    label: Shell history (.bash_history / .zsh_history)
+    aliases: [bash_history, zsh_history]
+    physical: [text]
+    default_parser: lines
+  # ------------------------------------------------------------------ generic
+  - id: archive.container
+    category: archive
+    label: Archive or compressed container (members identified separately)
+    aliases: [zip, tar, gzip]
+    physical: [archive_zip, archive_tar, archive_7z, archive_rar, compressed_gzip, compressed_bz2,
+               compressed_xz, compressed_zstd]
+    default_parser: none
+  - id: database.sqlite
+    category: database
+    label: SQLite database (purpose not identified)
+    aliases: [sqlite]
+    physical: [sqlite]
+    default_parser: sqlite_tables
+  - id: generic.csv
+    category: generic
+    label: Delimited text (CSV/TSV), purpose unknown
+    aliases: [csv, tsv]
+    physical: [text]
+    default_parser: csv
+  - id: generic.json_lines
+    category: generic
+    label: JSON lines, purpose unknown
+    aliases: [jsonl, ndjson]
+    physical: [json_lines]
+    default_parser: json_lines
+  - id: generic.json_document
+    category: generic
+    label: JSON document, purpose unknown
+    aliases: [json]
+    physical: [json_document]
+    default_parser: json_records
+  - id: generic.xml
+    category: generic
+    label: XML document, purpose unknown
+    aliases: [xml]
+    physical: [xml]
+    default_parser: none
+  - id: generic.text
+    category: generic
+    label: Text, purpose unknown
+    aliases: [text, txt]
+    physical: [text]
+    default_parser: lines
+  - id: generic.binary
+    category: generic
+    label: Binary data, format unknown
+    aliases: [binary]
+    physical: [binary_unknown]
+    default_parser: none
+  - id: generic.empty
+    category: generic
+    label: Empty or whitespace-only file
+    aliases: [empty]
+    physical: [empty, text]
+    default_parser: none
