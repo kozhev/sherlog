@@ -57,6 +57,26 @@ class ModelConfig(_Section):
     max_budget_usd_per_call: float = 0.5
     timeout_s: float = 300.0
     effort: str | None = None  # CLI --effort; None = the model's default
+    agent_model: str = "sonnet"
+    agent_max_steps: int = 16
+    agent_budget_usd: float = 3.0  # list-price estimate across the agent's steps
+
+
+class ToolsConfig(_Section):
+    """External analysis tools (stage 2). Images are pinned by digest; paths are relative
+    to harness/. scripts/fetch_tools.sh downloads the binary and rule sets."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    zeek_image: str = (
+        "zeek/zeek@sha256:3e411089767bdcb3c5e6c07c1326d8bbad95a7a5515c7fc345ca48373ca66366"
+    )
+    suricata_image: str = (
+        "jasonish/suricata@sha256:d5a3a1785299ab40918d465e54fedf8e3afeeedba76bb64b0cc74dbc20bda2c3"
+    )
+    suricata_rules_dir: str = ".tools/suricata/lib"  # ET Open, from suricata-update
+    hayabusa_path: str = ".tools/hayabusa/hayabusa-4.4.0-lin-x64-musl"
+    timeout_s: float = 900.0
 
 
 class TracingConfig(_Section):
@@ -75,6 +95,7 @@ class Config(_Section):
     peek: PeekConfig = PeekConfig()
     containers: ContainerConfig = ContainerConfig()
     model: ModelConfig = ModelConfig()
+    tools: ToolsConfig = ToolsConfig()
     tracing: TracingConfig = TracingConfig()
     taxonomy_path: str | None = None
 

@@ -5,6 +5,7 @@ description = "Sherlog harness: stage 0 (peek) and stage 1 (identify) for arbitr
 requires-python = ">=3.14"
 dependencies = [
     "drain3>=0.9.11",
+    "duckdb==2.0.1",
     "evtx>=0.15.0",
     "langsmith>=0.16.3",
     "magika>=1.0.3",
