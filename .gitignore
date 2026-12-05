@@ -8,3 +8,18 @@ __pycache__/
 
 # Private planning notes (PLAN.md, TEAM_LOG.md)
 notes/
+
+# Downloaded sample datasets (not ours to redistribute; can be large)
+samples/
+
+# Harness run traces (may contain sample text and model prompts)
+runs/
+
+# Local secrets for the whole project (LangSmith key...). Visible on purpose, never committed.
+/local.env
+
+# Files staged for harness runs (copies of samples, may be sensitive)
+harness/input/
+
+# Local Claude Code tooling (installed skills), not part of the product
+.claude/
