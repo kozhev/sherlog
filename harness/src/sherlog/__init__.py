@@ -1,6 +1,6 @@
-"""Sherlog harness: stage 0 (peek) and stage 1 (identify).
+"""Sherlog harness: peek, identify, index and the query agent.
 
-Public API (kept small; the backend imports it later):
+Public API (kept small and typed):
 ``peek``, ``peek_paths``, ``brief_directive``, ``identify``, ``relevance``, ``run_pipeline``.
 """
 
