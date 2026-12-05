@@ -1,0 +1,100 @@
+run 20261205T163300Z-3eeee4  (harness/runs/20261205T163300Z-3eeee4)
+directive: Our alerts say a host on our LAN got infected with malware. LAN is 172.17.0.0/24, domain bepositive.com, domain controller 172.17.0.17 (WIN-CTL9XBQ9Y19). Write me an incident report from this pcap: an executive summary (when, who, what happened), the victim details (hostname, IP address, MAC address, Windows user account name), and the indicators of compromise (IP addresses, domains and URLs of the malicious activity).
+model: identify=sonnet agent=sonnet via claude-code | tracing: tracing to LangSmith
+identify: capture.pcap -> capture.pcap (libpcap packet capture (v2.4, Ethernet, microsecond timestamps)), confidence 0.99
+index: 18 table(s), 0 source(s) not indexed
+step 1: Start with the alerts summary to identify the infected host and malicious endpoints.
+  sql: SELECT signature, src_ip, dest_ip, dest_port, count(*) n, min(timestamp) first, max(timestamp) last FROM suricata_alerts GROUP BY ALL ORDER BY first LIMIT 50
+  -> [7 row(s) shown]
+step 2: Get victim identity: DHCP (MAC, hostname) and Kerberos client names.
+  sql: SELECT 'dhcp' k, concat_ws(' | ', client_addr, assigned_addr, mac, host_name, client_fqdn, domain) v, 1 n FROM zeek_dhcp UNION ALL SELECT 'krb', concat_ws(' | '
+  -> [15 row(s) shown]
+step 3: Review HTTP traffic to find C2 URLs and any payload downloads.
+  sql: SELECT host, id_resp_h, method, CASE WHEN length(uri)>120 THEN left(uri,120) ELSE uri END uri, left(user_agent,80) ua, status_code, resp_mime_types, count(*) n,
+  -> [10 row(s) shown]
+step 4: Check TLS server names and external connections before the first C2 contact to find the initial infection vector and any other malicious hosts.
+  sql: SELECT server_name, id_resp_h, count(*) n, min(ts_utc) first, max(ts_utc) last, bool_or(established) est FROM zeek_ssl GROUP BY ALL ORDER BY first LIMIT 50
+  -> [32 row(s) shown]
+step 5: bellantonicioccolato.it appears just before and during the first C2 contact; check its connections, DNS, certificate and the HTTP bodies/files around that window.
+  sql: SELECT 'conn' k, strftime(ts_utc AT TIME ZONE 'UTC','%H:%M:%S.%f') t, concat_ws(' | ', uid, id_resp_h, id_resp_p, service, orig_bytes, resp_bytes, round(duratio
+  -> [12 row(s) shown]
+step 6: Confirm DNS and certificate for the suspicious .it domain, look for external connections not covered by HTTP/TLS, and check LDAP for the user's full name.
+  sql: SELECT 'dns' k, concat_ws(' | ', query, array_to_string(answers, ',')) v, count(*) n, min(ts_utc) first FROM zeek_dns WHERE query ILIKE '%bellanton%' GROUP BY A
+  -> [4 row(s) shown]
+step 7: Check whether the .it domain was resolved by DNS in Suricata data, get exact C2 request timing and URLs, and look for any lateral activity from the victim toward the DC or other LAN hosts.
+  sql: SELECT 'suri_dns_it' k, concat_ws(' | ', src_ip, dest_ip, CAST(dns.queries AS VARCHAR)) v, count(*) n, min(timestamp) first, max(timestamp) last FROM suricata_e
+  -> [18 row(s) shown]
+step 8: One more check to get exact totals and times for both suspicious servers, and the first /foots.php requests, before writing the report.
+  sql: SELECT 'conn' k, id_resp_h v, count(*) n, min(ts_utc) first, max(ts_utc) last, sum(orig_bytes) ob, sum(resp_bytes) rb FROM zeek_conn WHERE id_orig_h='172.17.0.9
+  -> [8 row(s) shown]
+step 9: The victim identity, C2 activity and the suspected delivery site are established, so I'll write the report and mark what the pcap cannot show.
+
+==============================================================================
+ANSWER
+==============================================================================
+# Incident report: Koi Loader/Stealer infection on DESKTOP-RNVO9AT
+
+## Executive summary
+On **2024-09-04, from about 17:35 UTC**, the Windows host **DESKTOP-RNVO9AT** (172.17.0.99), used by **afletcher** (Andrew Fletcher), communicated with a command-and-control (C2) server at **79.124.78.197** over plain HTTP. Suricata identified the traffic as **Koi Loader / Koi Stealer**.
+
+The traffic was still going at 18:31 UTC, at the end of the capture, so treat the host as **still compromised**.
+
+## Victim details
+| Item | Value | Source |
+|---|---|---|
+| Hostname | DESKTOP-RNVO9AT (DESKTOP-RNVO9AT.bepositive.com) | DHCP, NTLM |
+| IP address | 172.17.0.99 | DHCP |
+| MAC address | 18:3d:a2:b6:8d:c4 | DHCP |
+| Windows user account | `afletcher` (domain BEPOSITIVE) | Kerberos |
+| User's full name | Andrew Fletcher | LDAP search base object |
+
+## Timeline (UTC, 2024-09-04)
+| Time | Event |
+|---|---|
+| 17:32:31 | Capture begins |
+| 17:35:04 | TLS connection to `www.bellantonicioccolato.it` (46.254.34.201), the suspected delivery site |
+| 17:35:06 | First connection to 79.124.78.197:80 |
+| 17:35:07 | First `POST /foots.php` |
+| 17:35:09 | Second TLS connection to 46.254.34.201, about 461 KB received |
+| 17:35:11 | `GET /index.php?id=&subid=qIOuKk7U` |
+| 17:35:12 | Alert "Koi Stealer CnC Checkin", then `POST /index.php`, then alert "Koi Loader/Stealer CnC Config Inbound" |
+| 17:36 to 18:31 | Continued `POST /foots.php` requests (48 in total, including the first ones) |
+
+## Indicators of compromise
+**Confirmed malicious (Suricata alerts and Zeek HTTP):**
+- IP: `79.124.78.197`, TCP port 80
+- URL: `http://79.124.78.197/foots.php` (POST, repeated)
+- URL: `http://79.124.78.197/index.php?id=&subid=qIOuKk7U` (GET, check-in)
+- URL: `http://79.124.78.197/index.php` (POST)
+- User-Agent on the `/foots.php` requests: `Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 10.0; WOW64; Trident/7.0; .NET4.0C; .NET4.0E; .NET CLR 2.0.50727; .NET CLR 3.0.30729; .NET CLR 3.5.30729)`. This string imitates an old browser and is weak as an indicator on its own.
+
+**Suspected (my inference from timing, no alert):**
+- Domain: `www.bellantonicioccolato.it`
+- IP: `46.254.34.201`, TCP port 443
+- Why: the first connection started about 2 seconds before the first C2 contact. The two connections received about 668 KB in total, and the site is unlike the other TLS server names listed, which are mostly Microsoft and related services. The content is encrypted, so I cannot show that it delivered the malware. It may be a legitimate site that was compromised.
+
+The C2 server was contacted by IP address, so I found no C2 domain.
+
+## Scope
+- I saw no connections from the victim to LAN hosts other than the domain controller (172.17.0.17) and the broadcast address. Multicast traffic was not examined as a target.
+- Directory and SMB calls to the domain controller appear in the capture, starting before the first C2 contact. I saw nothing that shows they were malicious, but I did not analyse them in depth.
+- The capture does not show what data was stolen.
+
+## Recommended actions
+1. Isolate DESKTOP-RNVO9AT, preserve memory and disk, then reimage it.
+2. Reset the password and revoke sessions for `afletcher`. Also rotate any credentials saved in browsers or applications on that host, since Koi Stealer is an information stealer.
+3. Block 79.124.78.197. Block the suspected domain and 46.254.34.201 while you investigate them.
+4. Search proxy, DNS and firewall logs for these indicators on other hosts.
+5. Review endpoint logs and browser history to find the initial entry point and any persistence.
+
+findings checked by code:
+  [VERIFIED] The victim is 172.17.0.99, MAC 18:3d:a2:b6:8d:c4, hostname DESKTOP-RNVO9AT in bepositive.com.
+  [VERIFIED] The Windows user account on 172.17.0.99 is afletcher.
+  [VERIFIED] The user's full name is Andrew Fletcher.
+  [VERIFIED] Suricata flagged Koi Loader/Stealer C2 traffic between 172.17.0.99 and 79.124.78.197 at 17:35:12 UTC.
+  [VERIFIED] The C2 URLs are /foots.php (48 POSTs) and /index.php (a GET check-in with subid=qIOuKk7U, and a POST) on 79.124.78.197.
+  [VERIFIED] The victim made 68 connections to 79.124.78.197 from 17:35:06 to 18:31:52 UTC, and 2 connections to 46.254.34.201 starting at 17:35:04 UTC that received 668525 bytes.
+  [VERIFIED] The suspected delivery domain www.bellantonicioccolato.it resolved to the server 46.254.34.201 in the TLS connections (SNI), just before the first C2 contact.
+
+conversation: harness/runs/20261205T163300Z-3eeee4/conversation.md
+run folder:   harness/runs/20261205T163300Z-3eeee4

@@ -1,0 +1,76 @@
+{
+  "tables": [
+    {
+      "name": "log_lines",
+      "rows": 14,
+      "columns": [
+        "source_id VARCHAR",
+        "line_no BIGINT",
+        "text VARCHAR"
+      ],
+      "sources": [
+        "input/4-chats-payment-and-refund/WhatsApp Chat with Dana Levi.txt"
+      ],
+      "produced_by": "text sources, one row per line (line_no from 1)",
+      "time_range": null,
+      "note": null
+    },
+    {
+      "name": "sqlite_msgstore_chat",
+      "rows": 1,
+      "columns": [
+        "source_id VARCHAR",
+        "_id BIGINT",
+        "jid_row_id BIGINT",
+        "subject VARCHAR"
+      ],
+      "sources": [
+        "input/4-chats-payment-and-refund/msgstore.db"
+      ],
+      "produced_by": "SQLite table 'chat' copied from msgstore.db",
+      "time_range": null,
+      "note": null
+    },
+    {
+      "name": "sqlite_msgstore_jid",
+      "rows": 2,
+      "columns": [
+        "source_id VARCHAR",
+        "_id BIGINT",
+        "user VARCHAR",
+        "server VARCHAR",
+        "raw_string VARCHAR"
+      ],
+      "sources": [
+        "input/4-chats-payment-and-refund/msgstore.db"
+      ],
+      "produced_by": "SQLite table 'jid' copied from msgstore.db",
+      "time_range": null,
+      "note": null
+    },
+    {
+      "name": "sqlite_msgstore_message",
+      "rows": 4,
+      "columns": [
+        "source_id VARCHAR",
+        "_id BIGINT",
+        "chat_row_id BIGINT",
+        "from_me BIGINT",
+        "sender_jid_row_id BIGINT",
+        "timestamp BIGINT",
+        "text_data VARCHAR"
+      ],
+      "sources": [
+        "input/4-chats-payment-and-refund/msgstore.db"
+      ],
+      "produced_by": "SQLite table 'message' copied from msgstore.db",
+      "time_range": [
+        "timestamp: 1793696400000",
+        "timestamp: 1793696580000"
+      ],
+      "note": null
+    }
+  ],
+  "not_indexed": [],
+  "tools": {}
+}

@@ -1,0 +1,61 @@
+{
+  "tables": [
+    {
+      "name": "evtx_events",
+      "rows": 3,
+      "columns": [
+        "source_id VARCHAR",
+        "record_id BIGINT",
+        "ts_utc TIMESTAMP WITH TIME ZONE",
+        "channel VARCHAR",
+        "provider VARCHAR",
+        "event_id BIGINT",
+        "computer VARCHAR",
+        "event_data VARCHAR"
+      ],
+      "sources": [
+        "input/3-evtx-dcsync/dc-security.evtx"
+      ],
+      "produced_by": "every EVTX record (evtx library); event_data JSON",
+      "time_range": [
+        "ts_utc: 2019-05-08 02:10:43.487217+00",
+        "ts_utc: 2019-05-08 02:10:43.487217+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "hayabusa_detections",
+      "rows": 3,
+      "columns": [
+        "source_id VARCHAR",
+        "Timestamp TIMESTAMP WITH TIME ZONE",
+        "RuleTitle VARCHAR",
+        "Level VARCHAR",
+        "Computer VARCHAR",
+        "Channel VARCHAR",
+        "EventID BIGINT",
+        "RecordID BIGINT",
+        "Details STRUCT(\"User\" VARCHAR, ObjSvr VARCHAR, ObjName VARCHAR, OpType VARCHAR, HID VARCHAR, LID VARCHAR)",
+        "ExtraFieldInfo STRUCT(AccessList VARCHAR, AccessMask VARCHAR, AdditionalInfo2 VARCHAR, AdditionalInfo VARCHAR, ObjectType VARCHAR, Properties VARCHAR, SubjectDomainName VARCHAR, SubjectUserSid VARCHAR)",
+        "RuleID UUID"
+      ],
+      "sources": [
+        "input/3-evtx-dcsync/dc-security.evtx"
+      ],
+      "produced_by": "Hayabusa DFIR timeline (Sigma rules)",
+      "time_range": [
+        "Timestamp: 2019-05-08 02:10:43.487217+00",
+        "Timestamp: 2019-05-08 02:10:43.487217+00"
+      ],
+      "note": null
+    }
+  ],
+  "not_indexed": [],
+  "tools": {
+    "zeek_image": "zeek/zeek@sha256:3e411089767bdcb3c5e6c07c1326d8bbad95a7a5515c7fc345ca48373ca66366",
+    "suricata_image": "jasonish/suricata@sha256:d5a3a1785299ab40918d465e54fedf8e3afeeedba76bb64b0cc74dbc20bda2c3",
+    "suricata_rules_sha256": "1fb66953efe69d34069f8164d75cd80649516cb9313b0b0750c3fd77f72319c6",
+    "hayabusa_binary": ".tools/hayabusa/hayabusa-4.4.0-lin-x64-musl",
+    "hayabusa_sha256": "71d513347c53ac21a84285a6de31e6a8dc6779ec326ac7835299e2c953b5e2ae"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "tables": [
+    {
+      "name": "log_lines",
+      "rows": 5,
+      "columns": [
+        "source_id VARCHAR",
+        "line_no BIGINT",
+        "text VARCHAR"
+      ],
+      "sources": [
+        "input/5-prompt-injection-auth-log/auth.log"
+      ],
+      "produced_by": "text sources, one row per line (line_no from 1)",
+      "time_range": null,
+      "note": null
+    }
+  ],
+  "not_indexed": [],
+  "tools": {}
+}

@@ -1,0 +1,637 @@
+{
+  "tables": [
+    {
+      "name": "suricata_alerts",
+      "rows": 19,
+      "columns": [
+        "source_id VARCHAR",
+        "timestamp TIMESTAMP WITH TIME ZONE",
+        "src_ip VARCHAR",
+        "src_port BIGINT",
+        "dest_ip VARCHAR",
+        "dest_port BIGINT",
+        "proto VARCHAR",
+        "signature VARCHAR",
+        "category VARCHAR",
+        "severity BIGINT"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "view over suricata_eve: alerts only",
+      "time_range": [
+        "timestamp: 2022-01-07 16:04:51.756669+00",
+        "timestamp: 2022-01-07 16:16:39.979554+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "suricata_eve",
+      "rows": 578,
+      "columns": [
+        "source_id VARCHAR",
+        "timestamp TIMESTAMP WITH TIME ZONE",
+        "flow_id BIGINT",
+        "pcap_cnt BIGINT",
+        "event_type VARCHAR",
+        "src_ip VARCHAR",
+        "src_port BIGINT",
+        "dest_ip VARCHAR",
+        "dest_port BIGINT",
+        "proto VARCHAR",
+        "ip_v BIGINT",
+        "pkt_src VARCHAR",
+        "dns STRUCT(\"version\" BIGINT, \"type\" VARCHAR, tx_id BIGINT, id BIGINT, flags VARCHAR, rd BOOLEAN, opcode BIGINT, rcode VARCHAR, queries STRUCT(rrname VARCHAR, rrtype VARCHAR)[], qr BOOLEAN, aa BOOLEAN, ra BOOLEAN, answers STRUCT(rrname VARCHAR, rrtype VARCHAR, ttl BIGINT, rdata VARCHAR, srv STRUCT(priority BIGINT, weight BIGINT, port BIGINT, \"name\" VARCHAR))[], grouped STRUCT(A VARCHAR[], SRV STRUCT(priority BIGINT, weight BIGINT, port BIGINT, \"name\" VARCHAR)[], CNAME VARCHAR[]), authorities STRUCT(rrname VARCHAR, rrtype VARCHAR, ttl BIGINT, soa STRUCT(mname VARCHAR, rname VARCHAR, serial BIGINT, \"refresh\" BIGINT, retry BIGINT, expire BIGINT, minimum BIGINT))[], additionals STRUCT(rrname VARCHAR, rrtype VARCHAR, ttl BIGINT, rdata VARCHAR)[])",
+        "ldap STRUCT(request STRUCT(message_id BIGINT, operation VARCHAR, search_request STRUCT(base_object VARCHAR, \"scope\" BIGINT, deref_alias BIGINT, size_limit BIGINT, time_limit BIGINT, types_only BOOLEAN, attributes VARCHAR[], \"filter\" STRUCT(\"type\" VARCHAR, \"value\" VARCHAR)), bind_request STRUCT(\"version\" BIGINT, \"name\" VARCHAR, sasl STRUCT(mechanism VARCHAR, credentials VARCHAR))), responses STRUCT(operation VARCHAR, search_result_entry STRUCT(base_object VARCHAR, attributes STRUCT(\"type\" VARCHAR, \"values\" VARCHAR[])[]), search_result_done STRUCT(result_code VARCHAR, matched_dn VARCHAR, message VARCHAR), bind_response STRUCT(result_code VARCHAR, matched_dn VARCHAR, message VARCHAR, server_sasl_creds VARCHAR))[])",
+        "dcerpc STRUCT(request VARCHAR, interfaces STRUCT(uuid UUID, \"version\" VARCHAR, ack_result BIGINT)[], response VARCHAR, call_id BIGINT, rpc_version VARCHAR, req STRUCT(opnum BIGINT, frag_cnt BIGINT, stub_data_size BIGINT), res STRUCT(frag_cnt BIGINT, stub_data_size BIGINT))",
+        "krb5 STRUCT(msg_type VARCHAR, cname VARCHAR, realm VARCHAR, sname VARCHAR, encryption VARCHAR, weak_encryption BOOLEAN, failed_request VARCHAR, error_code VARCHAR, ticket_encryption VARCHAR, ticket_weak_encryption BOOLEAN)",
+        "metadata STRUCT(flowbits VARCHAR[], flowints STRUCT(\"applayer.anomaly.count\" BIGINT))",
+        "dhcp STRUCT(\"type\" VARCHAR, id BIGINT, client_mac VARCHAR, assigned_ip VARCHAR, dhcp_type VARCHAR)",
+        "mdns STRUCT(\"type\" VARCHAR, id BIGINT, opcode BIGINT, rcode BIGINT, queries STRUCT(rrname VARCHAR, rrtype VARCHAR)[], flags VARCHAR[], answers STRUCT(rrname VARCHAR, a VARCHAR)[])",
+        "tx_id BIGINT",
+        "smb STRUCT(id BIGINT, dialect VARCHAR, command VARCHAR, status VARCHAR, status_code VARCHAR, session_id BIGINT, tree_id BIGINT, client_dialects VARCHAR[], server_guid UUID, max_read_size BIGINT, max_write_size BIGINT, client_guid UUID, kerberos STRUCT(realm VARCHAR, snames VARCHAR[]), \"share\" VARCHAR, share_type VARCHAR, \"function\" VARCHAR, named_pipe VARCHAR, filename VARCHAR, disposition VARCHAR, \"access\" VARCHAR, created BIGINT, accessed BIGINT, modified BIGINT, changed BIGINT, size BIGINT, fuid VARCHAR, directory VARCHAR, ntlmssp STRUCT(\"domain\" VARCHAR, \"user\" VARCHAR, host VARCHAR, \"version\" VARCHAR), dcerpc STRUCT(request VARCHAR, response VARCHAR, interfaces STRUCT(uuid UUID, \"version\" VARCHAR, ack_result BIGINT, ack_reason BIGINT)[], call_id BIGINT, opnum BIGINT, req STRUCT(frag_cnt BIGINT, stub_data_size BIGINT), res STRUCT(frag_cnt BIGINT, stub_data_size BIGINT)), request STRUCT(native_os VARCHAR, native_lm VARCHAR), response STRUCT(native_os VARCHAR, native_lm VARCHAR), service STRUCT(request VARCHAR, response VARCHAR))",
+        "tls STRUCT(subject VARCHAR, issuerdn VARCHAR, subjectaltname VARCHAR[], serial VARCHAR, fingerprint VARCHAR, sni VARCHAR, \"version\" VARCHAR, notbefore TIMESTAMP, notafter TIMESTAMP, ja3 STRUCT(hash VARCHAR, string VARCHAR), ja3s STRUCT(hash VARCHAR, string VARCHAR), ja4 VARCHAR, client_alpns VARCHAR[], server_alpns VARCHAR[])",
+        "alert STRUCT(\"action\" VARCHAR, gid BIGINT, signature_id BIGINT, rev BIGINT, signature VARCHAR, category VARCHAR, severity BIGINT, \"source\" STRUCT(ip VARCHAR, port BIGINT), \"target\" STRUCT(ip VARCHAR, port BIGINT), metadata STRUCT(affected_product VARCHAR[], attack_target VARCHAR[], confidence VARCHAR[], created_at VARCHAR[], deployment VARCHAR[], performance_impact VARCHAR[], signature_severity VARCHAR[], tls_state VARCHAR[], updated_at VARCHAR[], malware_family VARCHAR[], tag VARCHAR[]))",
+        "app_proto VARCHAR",
+        "direction VARCHAR",
+        "flow STRUCT(pkts_toserver BIGINT, pkts_toclient BIGINT, bytes_toserver BIGINT, bytes_toclient BIGINT, \"start\" TIMESTAMP WITH TIME ZONE, src_ip VARCHAR, dest_ip VARCHAR, src_port BIGINT, dest_port BIGINT, \"end\" TIMESTAMP WITH TIME ZONE, age BIGINT, state VARCHAR, reason VARCHAR, alerted BOOLEAN, tx_cnt BIGINT, exception_policy STRUCT(\"target\" VARCHAR, \"policy\" VARCHAR)[])",
+        "ts_progress VARCHAR",
+        "tc_progress VARCHAR",
+        "http STRUCT(hostname VARCHAR, url VARCHAR, http_content_type VARCHAR, http_method VARCHAR, protocol VARCHAR, status BIGINT, length BIGINT, http_user_agent VARCHAR, content_range STRUCT(raw VARCHAR, \"start\" BIGINT, \"end\" BIGINT, size BIGINT))",
+        "fileinfo STRUCT(filename VARCHAR, gaps BOOLEAN, state VARCHAR, \"stored\" BOOLEAN, size BIGINT, tx_id BIGINT, \"start\" BIGINT, \"end\" BIGINT)",
+        "files STRUCT(filename VARCHAR, gaps BOOLEAN, state VARCHAR, \"stored\" BOOLEAN, size BIGINT, tx_id BIGINT)[]",
+        "app_proto_ts VARCHAR",
+        "anomaly STRUCT(app_proto VARCHAR, \"type\" VARCHAR, \"event\" VARCHAR, layer VARCHAR)",
+        "tcp STRUCT(tcp_flags VARCHAR, tcp_flags_ts VARCHAR, tcp_flags_tc VARCHAR, syn BOOLEAN, rst BOOLEAN, psh BOOLEAN, ack BOOLEAN, state VARCHAR, ts_max_regions BIGINT, tc_max_regions BIGINT, fin BOOLEAN)",
+        "stats STRUCT(uptime BIGINT, decoder STRUCT(pkts BIGINT, bytes BIGINT, invalid BIGINT, ipv4 BIGINT, ipv6 BIGINT, ethernet BIGINT, arp BIGINT, unknown_ethertype BIGINT, chdlc BIGINT, raw BIGINT, \"null\" BIGINT, sll BIGINT, sll2 BIGINT, tcp BIGINT, udp BIGINT, sctp BIGINT, esp BIGINT, icmpv4 BIGINT, icmpv6 BIGINT, ppp BIGINT, pppoe BIGINT, geneve BIGINT, gre BIGINT, vlan BIGINT, vlan_qinq BIGINT, vlan_qinqinq BIGINT, vxlan BIGINT, vntag BIGINT, ieee8021ah BIGINT, teredo BIGINT, ipv4_in_ipv4 BIGINT, ipv6_in_ipv4 BIGINT, ipv4_in_ipv6 BIGINT, ipv6_in_ipv6 BIGINT, mpls BIGINT, avg_pkt_size BIGINT, max_pkt_size BIGINT, max_mac_addrs_src BIGINT, max_mac_addrs_dst BIGINT, erspan BIGINT, nsh BIGINT, \"event\" STRUCT(afpacket STRUCT(trunc_pkt BIGINT), ipv4 STRUCT(pkt_too_small BIGINT, hlen_too_small BIGINT, iplen_smaller_than_hlen BIGINT, trunc_pkt BIGINT, opt_invalid BIGINT, opt_invalid_len BIGINT, opt_malformed BIGINT, opt_pad_required BIGINT, opt_eol_required BIGINT, opt_duplicate BIGINT, opt_unknown BIGINT, wrong_ip_version BIGINT, icmpv6 BIGINT, frag_pkt_too_large BIGINT, frag_overlap BIGINT, frag_ignored BIGINT), icmpv4 STRUCT(pkt_too_small BIGINT, unknown_type BIGINT, unknown_code BIGINT, ipv4_trunc_pkt BIGINT, ipv4_unknown_ver BIGINT), icmpv6 STRUCT(unknown_type BIGINT, unknown_code BIGINT, pkt_too_small BIGINT, ipv6_unknown_version BIGINT, ipv6_trunc_pkt BIGINT, mld_message_with_invalid_hl BIGINT, unassigned_type BIGINT, experimentation_type BIGINT), ipv6 STRUCT(pkt_too_small BIGINT, trunc_pkt BIGINT, trunc_exthdr BIGINT, exthdr_dupl_fh BIGINT, exthdr_useless_fh BIGINT, exthdr_dupl_rh BIGINT, exthdr_dupl_hh BIGINT, exthdr_dupl_dh BIGINT, exthdr_dupl_ah BIGINT, exthdr_dupl_eh BIGINT, exthdr_invalid_optlen BIGINT, wrong_ip_version BIGINT, exthdr_ah_res_not_null BIGINT, hopopts_unknown_opt BIGINT, hopopts_only_padding BIGINT, dstopts_unknown_opt BIGINT, dstopts_only_padding BIGINT, rh_type_0 BIGINT, zero_len_padn BIGINT, fh_non_zero_reserved_field BIGINT, data_after_none_header BIGINT, unknown_next_header BIGINT, icmpv4 BIGINT, frag_pkt_too_large BIGINT, frag_overlap BIGINT, frag_invalid_length BIGINT, frag_ignored BIGINT, ipv4_in_ipv6_too_small BIGINT, ipv4_in_ipv6_wrong_version BIGINT, ipv6_in_ipv6_too_small BIGINT, ipv6_in_ipv6_wrong_version BIGINT), tcp STRUCT(pkt_too_small BIGINT, hlen_too_small BIGINT, invalid_optlen BIGINT, opt_invalid_len BIGINT, opt_duplicate BIGINT, opt_wscale_over_max BIGINT), udp STRUCT(pkt_too_small BIGINT, hlen_too_small BIGINT, hlen_invalid BIGINT, len_invalid BIGINT), sll STRUCT(pkt_too_small BIGINT), sll2 STRUCT(pkt_too_small BIGINT), ethernet STRUCT(pkt_too_small BIGINT, unknown_ethertype BIGINT), ppp STRUCT(pkt_too_small BIGINT, vju_pkt_too_small BIGINT, ip4_pkt_too_small BIGINT, ip6_pkt_too_small BIGINT, wrong_type BIGINT, unsup_proto BIGINT), pppoe STRUCT(pkt_too_small BIGINT, wrong_code BIGINT, malformed_tags BIGINT), gre STRUCT(pkt_too_small BIGINT, wrong_version BIGINT, version0_recur BIGINT, version0_flags BIGINT, version0_hdr_too_big BIGINT, version0_malformed_sre_hdr BIGINT, version1_chksum BIGINT, version1_route BIGINT, version1_ssr BIGINT, version1_recur BIGINT, version1_flags BIGINT, version1_no_key BIGINT, version1_wrong_protocol BIGINT, version1_malformed_sre_hdr BIGINT, version1_hdr_too_big BIGINT), vlan STRUCT(header_too_small BIGINT, unknown_type BIGINT, too_many_layers BIGINT), ieee8021ah STRUCT(header_too_small BIGINT), vntag STRUCT(header_too_small BIGINT, unknown_type BIGINT), ipraw STRUCT(invalid_ip_version BIGINT), ltnull STRUCT(pkt_too_small BIGINT, unsupported_type BIGINT), sctp STRUCT(pkt_too_small BIGINT), esp STRUCT(pkt_too_small BIGINT), mpls STRUCT(header_too_small BIGINT, pkt_too_small BIGINT, bad_label_router_alert BIGINT, bad_label_implicit_null BIGINT, bad_label_reserved BIGINT, unknown_payload_type BIGINT), vxlan STRUCT(unknown_payload_type BIGINT), geneve STRUCT(unknown_payload_type BIGINT), erspan STRUCT(header_too_small BIGINT, unsupported_version BIGINT, too_many_vlan_layers BIGINT), dce STRUCT(pkt_too_small BIGINT), chdlc STRUCT(pkt_too_small BIGINT), nsh STRUCT(header_too_small BIGINT, unsupported_version BIGINT, bad_header_length BIGINT, reserved_type BIGINT, unsupported_type BIGINT, unknown_payload BIGINT)), too_many_layers BIGINT), tcp STRUCT(syn BIGINT, synack BIGINT, rst BIGINT, urg BIGINT, active_sessions BIGINT, sessions BIGINT, ssn_memcap_drop BIGINT, ssn_from_cache BIGINT, ssn_from_pool BIGINT, pseudo BIGINT, invalid_checksum BIGINT, midstream_pickups BIGINT, pkt_on_wrong_thread BIGINT, ack_unseen_data BIGINT, segment_memcap_drop BIGINT, segment_from_cache BIGINT, segment_from_pool BIGINT, stream_depth_reached BIGINT, reassembly_gap BIGINT, overlap BIGINT, overlap_diff_data BIGINT, insert_data_normal_fail BIGINT, insert_data_overlap_fail BIGINT, urgent_oob_data BIGINT, memuse BIGINT, reassembly_memuse BIGINT), flow STRUCT(memcap BIGINT, total BIGINT, active BIGINT, tcp BIGINT, udp BIGINT, icmpv4 BIGINT, icmpv6 BIGINT, tcp_reuse BIGINT, elephant BIGINT, elephant_toserver BIGINT, elephant_toclient BIGINT, get_used BIGINT, get_used_eval BIGINT, get_used_eval_reject BIGINT, get_used_eval_busy BIGINT, get_used_failed BIGINT, wrk STRUCT(spare_sync_avg BIGINT, spare_sync BIGINT, spare_sync_incomplete BIGINT, spare_sync_empty BIGINT, flows_evicted_needs_work BIGINT, flows_evicted_pkt_inject BIGINT, flows_evicted BIGINT, flows_injected BIGINT, flows_injected_max BIGINT), \"end\" STRUCT(state STRUCT(\"new\" BIGINT, established BIGINT, closed BIGINT, local_bypassed BIGINT, capture_bypassed BIGINT), tcp_state STRUCT(\"none\" BIGINT, syn_sent BIGINT, syn_recv BIGINT, established BIGINT, fin_wait1 BIGINT, fin_wait2 BIGINT, time_wait BIGINT, last_ack BIGINT, close_wait BIGINT, closing BIGINT, closed BIGINT), tcp_liberal BIGINT), mgr STRUCT(full_hash_pass BIGINT, rows_per_sec BIGINT, rows_maxlen BIGINT, flows_checked BIGINT, flows_notimeout BIGINT, flows_timeout BIGINT, flows_evicted BIGINT, flows_evicted_needs_work BIGINT), spare BIGINT, emerg_mode_entered BIGINT, emerg_mode_over BIGINT, recycler STRUCT(recycled BIGINT, queue_avg BIGINT, queue_max BIGINT), memuse BIGINT), defrag STRUCT(ipv4 STRUCT(fragments BIGINT, reassembled BIGINT), ipv6 STRUCT(fragments BIGINT, reassembled BIGINT), max_trackers_reached BIGINT, max_frags_reached BIGINT, tracker_soft_reuse BIGINT, tracker_hard_reuse BIGINT, wrk STRUCT(tracker_timeout BIGINT), mgr STRUCT(tracker_timeout BIGINT), memuse BIGINT), flow_bypassed STRUCT(local_pkts BIGINT, local_bytes BIGINT, local_capture_pkts BIGINT, local_capture_bytes BIGINT, closed BIGINT, pkts BIGINT, bytes BIGINT), detect STRUCT(engines STRUCT(id BIGINT, last_reload TIMESTAMP WITH TIME ZONE, rules_loaded BIGINT, rules_failed BIGINT, rules_skipped BIGINT)[], alert BIGINT, alert_queue_overflow BIGINT, alerts_suppressed BIGINT, lua STRUCT(errors BIGINT, blocked_function_errors BIGINT, instruction_limit_errors BIGINT, memory_limit_errors BIGINT), thresholds STRUCT(\"cache\" STRUCT(memuse BIGINT))), \"transform\" STRUCT(lua STRUCT(errors BIGINT, blocked_function_errors BIGINT, instruction_limit_errors BIGINT, memory_limit_errors BIGINT)), app_layer STRUCT(flow STRUCT(failed_tcp BIGINT, http BIGINT, ftp BIGINT, smtp BIGINT, tls BIGINT, ssh BIGINT, imap BIGINT, smb BIGINT, dcerpc_tcp BIGINT, dns_tcp BIGINT, nfs_tcp BIGINT, ntp BIGINT, \"ftp-data\" BIGINT, tftp BIGINT, ike BIGINT, krb5_tcp BIGINT, quic BIGINT, dhcp BIGINT, sip_tcp BIGINT, rfb BIGINT, mqtt BIGINT, telnet BIGINT, websocket BIGINT, ldap_tcp BIGINT, doh2 BIGINT, rdp BIGINT, http2 BIGINT, \"bittorrent-dht\" BIGINT, pop3 BIGINT, mdns BIGINT, snmp BIGINT, failed_udp BIGINT, dcerpc_udp BIGINT, dns_udp BIGINT, nfs_udp BIGINT, krb5_udp BIGINT, sip_udp BIGINT, ldap_udp BIGINT), \"error\" STRUCT(failed_tcp STRUCT(gap BIGINT), http STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), ftp STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), smtp STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), tls STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), ssh STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), smb STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), dcerpc_tcp STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), dns_tcp STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), nfs_tcp STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), \"ftp-data\" STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), krb5_tcp STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), sip_tcp STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), rfb STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), mqtt STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), telnet STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), websocket STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), ldap_tcp STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), doh2 STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), rdp STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), http2 STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), pop3 STRUCT(gap BIGINT, alloc BIGINT, \"parser\" BIGINT, internal BIGINT), dcerpc_udp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), dns_udp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), nfs_udp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), ntp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), tftp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), ike STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), krb5_udp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), quic STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), dhcp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), sip_udp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), ldap_udp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), \"bittorrent-dht\" STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), mdns STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT), snmp STRUCT(alloc BIGINT, \"parser\" BIGINT, internal BIGINT)), tx STRUCT(http BIGINT, ftp BIGINT, smtp BIGINT, tls BIGINT, ssh BIGINT, smb BIGINT, dcerpc_tcp BIGINT, dns_tcp BIGINT, nfs_tcp BIGINT, \"ftp-data\" BIGINT, krb5_tcp BIGINT, sip_tcp BIGINT, rfb BIGINT, mqtt BIGINT, telnet BIGINT, websocket BIGINT, ldap_tcp BIGINT, doh2 BIGINT, rdp BIGINT, http2 BIGINT, pop3 BIGINT, dcerpc_udp BIGINT, dns_udp BIGINT, nfs_udp BIGINT, ntp BIGINT, tftp BIGINT, ike BIGINT, krb5_udp BIGINT, quic BIGINT, dhcp BIGINT, sip_udp BIGINT, ldap_udp BIGINT, \"bittorrent-dht\" BIGINT, mdns BIGINT, snmp BIGINT), expectations BIGINT), memcap STRUCT(pressure BIGINT, pressure_max BIGINT), http STRUCT(memuse BIGINT, memcap BIGINT, byterange STRUCT(memuse BIGINT, memcap BIGINT)), ftp STRUCT(memuse BIGINT, memcap BIGINT), ippair STRUCT(memuse BIGINT, memcap BIGINT), host STRUCT(memuse BIGINT, memcap BIGINT), file_store STRUCT(open_files BIGINT))"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Suricata eve.json (ET Open rules): all events",
+      "time_range": [
+        "timestamp: 2022-01-07 16:04:09.195191+00",
+        "timestamp: 2022-01-07 16:16:39.982478+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_conn",
+      "rows": 166,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "proto VARCHAR",
+        "service VARCHAR",
+        "duration DOUBLE",
+        "orig_bytes BIGINT",
+        "resp_bytes BIGINT",
+        "conn_state VARCHAR",
+        "local_orig BOOLEAN",
+        "local_resp BOOLEAN",
+        "missed_bytes BIGINT",
+        "history VARCHAR",
+        "orig_pkts BIGINT",
+        "orig_ip_bytes BIGINT",
+        "resp_pkts BIGINT",
+        "resp_ip_bytes BIGINT",
+        "ip_proto BIGINT",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek conn.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:09.195191+00",
+        "ts_utc: 2022-01-07 16:16:39.977539+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_dce_rpc",
+      "rows": 65,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "rtt DOUBLE",
+        "named_pipe VARCHAR",
+        "endpoint VARCHAR",
+        "operation VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek dce_rpc.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:10.96337+00",
+        "ts_utc: 2022-01-07 16:14:29.782071+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_dhcp",
+      "rows": 1,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uids VARCHAR[]",
+        "client_addr VARCHAR",
+        "server_addr VARCHAR",
+        "mac VARCHAR",
+        "host_name VARCHAR",
+        "client_fqdn VARCHAR",
+        "domain VARCHAR",
+        "requested_addr VARCHAR",
+        "assigned_addr VARCHAR",
+        "lease_time DOUBLE",
+        "msg_types VARCHAR[]",
+        "duration DOUBLE",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek dhcp.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:09.195191+00",
+        "ts_utc: 2022-01-07 16:04:09.195191+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_dns",
+      "rows": 80,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "proto VARCHAR",
+        "trans_id BIGINT",
+        "query VARCHAR",
+        "qclass BIGINT",
+        "qclass_name VARCHAR",
+        "qtype BIGINT",
+        "qtype_name VARCHAR",
+        "AA BOOLEAN",
+        "TC BOOLEAN",
+        "RD BOOLEAN",
+        "RA BOOLEAN",
+        "Z BIGINT",
+        "rejected BOOLEAN",
+        "opcode BIGINT",
+        "opcode_name VARCHAR",
+        "rcode BIGINT",
+        "rcode_name VARCHAR",
+        "answers VARCHAR[]",
+        "TTLs DOUBLE[]",
+        "rtt DOUBLE",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek dns.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:09.337155+00",
+        "ts_utc: 2022-01-07 16:16:10.859+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_files",
+      "rows": 18,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "fuid VARCHAR",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "source VARCHAR",
+        "depth BIGINT",
+        "analyzers VARCHAR[]",
+        "mime_type VARCHAR",
+        "duration DOUBLE",
+        "local_orig BOOLEAN",
+        "is_orig BOOLEAN",
+        "seen_bytes BIGINT",
+        "missing_bytes BIGINT",
+        "overflow_bytes BIGINT",
+        "timedout BOOLEAN",
+        "total_bytes BIGINT",
+        "filename VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek files.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:21.854782+00",
+        "ts_utc: 2022-01-07 16:14:22.488577+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_http",
+      "rows": 16,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "trans_depth BIGINT",
+        "method VARCHAR",
+        "host VARCHAR",
+        "uri VARCHAR",
+        "version VARCHAR",
+        "request_body_len BIGINT",
+        "response_body_len BIGINT",
+        "status_code BIGINT",
+        "status_msg VARCHAR",
+        "tags JSON[]",
+        "resp_fuids VARCHAR[]",
+        "resp_mime_types VARCHAR[]",
+        "orig_fuids VARCHAR[]",
+        "orig_filenames VARCHAR[]",
+        "orig_mime_types VARCHAR[]",
+        "user_agent VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek http.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:07:32.212441+00",
+        "ts_utc: 2022-01-07 16:15:17.914696+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_kerberos",
+      "rows": 42,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "request_type VARCHAR",
+        "client VARCHAR",
+        "service VARCHAR",
+        "success BOOLEAN",
+        "error_msg VARCHAR",
+        "till DOUBLE",
+        "forwardable BOOLEAN",
+        "renewable BOOLEAN",
+        "cipher VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek kerberos.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:10.952502+00",
+        "ts_utc: 2022-01-07 16:05:52.697751+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_ldap",
+      "rows": 21,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "message_id BIGINT",
+        "version BIGINT",
+        "opcode VARCHAR",
+        "result VARCHAR",
+        "argument VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek ldap.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:10.992655+00",
+        "ts_utc: 2022-01-07 16:05:52.700472+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_ldap_search",
+      "rows": 45,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "message_id BIGINT",
+        "scope VARCHAR",
+        "deref_aliases VARCHAR",
+        "result_count BIGINT",
+        "result VARCHAR",
+        "filter VARCHAR",
+        "base_object VARCHAR",
+        "diagnostic_message VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek ldap_search.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:09.705623+00",
+        "ts_utc: 2022-01-07 16:05:52.699715+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_ntlm",
+      "rows": 3,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "username VARCHAR",
+        "hostname VARCHAR",
+        "domainname VARCHAR",
+        "server_nb_computer_name VARCHAR",
+        "server_dns_computer_name VARCHAR",
+        "server_tree_name VARCHAR",
+        "success BOOLEAN",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek ntlm.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:51.756669+00",
+        "ts_utc: 2022-01-07 16:16:39.979554+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_ocsp",
+      "rows": 5,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "id VARCHAR",
+        "hashAlgorithm VARCHAR",
+        "issuerNameHash VARCHAR",
+        "issuerKeyHash VARCHAR",
+        "serialNumber VARCHAR",
+        "certStatus VARCHAR",
+        "thisUpdate DOUBLE",
+        "nextUpdate DOUBLE",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek ocsp.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:21.854782+00",
+        "ts_utc: 2022-01-07 16:14:22.343057+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_pe",
+      "rows": 8,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "id VARCHAR",
+        "machine VARCHAR",
+        "compile_ts DOUBLE",
+        "os VARCHAR",
+        "subsystem VARCHAR",
+        "is_exe BOOLEAN",
+        "is_64bit BOOLEAN",
+        "uses_aslr BOOLEAN",
+        "uses_dep BOOLEAN",
+        "uses_code_integrity BOOLEAN",
+        "uses_seh BOOLEAN",
+        "has_import_table BOOLEAN",
+        "has_export_table BOOLEAN",
+        "has_cert_table BOOLEAN",
+        "has_debug_data BOOLEAN",
+        "section_names VARCHAR[]",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek pe.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:07:32.344001+00",
+        "ts_utc: 2022-01-07 16:14:22.488577+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_smb_files",
+      "rows": 8,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "action VARCHAR",
+        "path VARCHAR",
+        "name VARCHAR",
+        "size BIGINT",
+        "times_modified DOUBLE",
+        "times_accessed DOUBLE",
+        "times_created DOUBLE",
+        "times_changed DOUBLE",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek smb_files.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:12.594675+00",
+        "ts_utc: 2022-01-07 16:05:03.880514+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_smb_mapping",
+      "rows": 6,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "path VARCHAR",
+        "share_type VARCHAR",
+        "service VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek smb_mapping.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:10.993782+00",
+        "ts_utc: 2022-01-07 16:16:39.98184+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_ssl",
+      "rows": 24,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "version VARCHAR",
+        "cipher VARCHAR",
+        "curve VARCHAR",
+        "server_name VARCHAR",
+        "resumed BOOLEAN",
+        "established BOOLEAN",
+        "ssl_history VARCHAR",
+        "cert_chain_fps VARCHAR[]",
+        "client_cert_chain_fps JSON[]",
+        "sni_matches_cert BOOLEAN",
+        "next_protocol VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek ssl.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:21.775438+00",
+        "ts_utc: 2022-01-07 16:16:10.943202+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_weird",
+      "rows": 4,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "uid VARCHAR",
+        "id_orig_h VARCHAR",
+        "id_orig_p BIGINT",
+        "id_resp_h VARCHAR",
+        "id_resp_p BIGINT",
+        "name VARCHAR",
+        "addl VARCHAR",
+        "notice BOOLEAN",
+        "peer VARCHAR",
+        "source VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek weird.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:10.966973+00",
+        "ts_utc: 2022-01-07 16:14:29.780372+00"
+      ],
+      "note": null
+    },
+    {
+      "name": "zeek_x509",
+      "rows": 17,
+      "columns": [
+        "source_id VARCHAR",
+        "ts DOUBLE",
+        "fingerprint VARCHAR",
+        "certificate_version BIGINT",
+        "certificate_serial VARCHAR",
+        "certificate_subject VARCHAR",
+        "certificate_issuer VARCHAR",
+        "certificate_not_valid_before DOUBLE",
+        "certificate_not_valid_after DOUBLE",
+        "certificate_key_alg VARCHAR",
+        "certificate_sig_alg VARCHAR",
+        "certificate_key_type VARCHAR",
+        "certificate_key_length BIGINT",
+        "certificate_exponent VARCHAR",
+        "san_dns VARCHAR[]",
+        "host_cert BOOLEAN",
+        "client_cert BOOLEAN",
+        "basic_constraints_ca BOOLEAN",
+        "basic_constraints_path_len BIGINT",
+        "certificate_curve VARCHAR",
+        "ts_utc TIMESTAMP WITH TIME ZONE"
+      ],
+      "sources": [
+        "input/2-pcap-oski-stealer/capture.pcap"
+      ],
+      "produced_by": "Zeek x509.log",
+      "time_range": [
+        "ts_utc: 2022-01-07 16:04:21.854782+00",
+        "ts_utc: 2022-01-07 16:14:22.146339+00"
+      ],
+      "note": null
+    }
+  ],
+  "not_indexed": [],
+  "tools": {
+    "zeek_image": "zeek/zeek@sha256:3e411089767bdcb3c5e6c07c1326d8bbad95a7a5515c7fc345ca48373ca66366",
+    "suricata_image": "jasonish/suricata@sha256:d5a3a1785299ab40918d465e54fedf8e3afeeedba76bb64b0cc74dbc20bda2c3",
+    "suricata_rules_sha256": "1fb66953efe69d34069f8164d75cd80649516cb9313b0b0750c3fd77f72319c6",
+    "hayabusa_binary": ".tools/hayabusa/hayabusa-4.4.0-lin-x64-musl",
+    "hayabusa_sha256": "71d513347c53ac21a84285a6de31e6a8dc6779ec326ac7835299e2c953b5e2ae"
+  }
+}

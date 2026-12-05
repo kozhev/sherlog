@@ -1,0 +1,97 @@
+{
+  "answer": {
+    "explanation": "## What happened\nThe log is consistent with a **DCSync attack**: an account used Active Directory replication rights, which normally only domain controllers use, to request directory data. DCSync is used to pull password hashes out of AD without running code on the DC's disk.\n\n- **Account:** `insecurebank\\Administrator`, SID `S-1-5-21-738609754-2819869699-4189121830-500`. RID 500 is the built-in domain Administrator.\n- **Machine:** the events were recorded on `DC1.insecurebank.local`, the DC that received the request. **The machine the request came from is not in this log.**\n- **When:** **2019-05-08 02:10:43.487217 UTC**, the timestamp of all three events.\n- **Logon session:** `0x40c6511`.\n\n## Evidence\n- `evtx_events` holds three events, all ID 4662, with access mask `0x100` (control access) on the same object, `{c6faf700-bfe4-452a-a766-424f84c29583}`.\n- Two request right `{1131f6aa-9c07-11d1-f79f-00c04fc2dcd2}` and one requests `{1131f6ad-9c07-11d1-f79f-00c04fc2dcd2}`.\n- From general AD knowledge, not from the index, these are **DS-Replication-Get-Changes** and **DS-Replication-Get-Changes-All**. The second covers secret data such as password hashes. The object type `{19195a5b-6da0-11d0-afd3-00c04fd930c9}` is the domain object class (domainDNS).\n- `hayabusa_detections` flagged all three as \"Active Directory Replication from Non Machine Account - DcSync Indicator\".\n\n## How serious\n**Treat it as critical: assume full domain compromise until you can show otherwise.** The rule itself rates it only `med`; the higher rating is my judgement.\n- The account is the built-in Administrator, so whoever used it already had very high privileges.\n- If replication succeeded, any account's password hash may have been taken, including `krbtgt`. That would allow forged Kerberos tickets (Golden Ticket).\n\n**Limits:** these events show replication rights being exercised. They do not show which accounts or how much data were returned. I also did not verify from the indexed fields whether each event was an audit success or failure. They cannot tell an attacker from an administrator or tool deliberately using this account. Confirm quickly whether any authorised activity (migration, password audit, sync tool, red team test) was running then.\n\nThe event date is 2019. If your SIEM alert is recent, check that this is the right export and that the DC clock was correct.\n\n## What to do\n**Now**\n1. Start incident response. Preserve the full Security logs from every DC, plus network and endpoint data, before they roll over.\n2. Find the source: look for event 4624 on DC1 with Logon ID `0x40c6511` to get the source IP, workstation and logon type. Check 4672 for the same session.\n3. Isolate that source host and collect memory and disk.\n4. Make sure you have another controlled admin account, then reset the Administrator password and end its sessions. Disable it if your operations allow.\n\n**Containment and recovery**\n\n5. Reset `krbtgt` **twice**, allowing replication and the maximum ticket lifetime between resets.\n6. Reset privileged and service account passwords, and plan a domain-wide reset. Include DC machine accounts, trust keys and the DSRM password.\n7. Review who holds replication rights on the domain root and remove anything unexpected.\n\n**Hunt and harden**\n\n8. Look for earlier compromise (how the Administrator credential was obtained) and later activity: new accounts, group changes, new services or tasks, unusual Kerberos tickets and lateral movement.\n9. Alert on directory replication requests from any address that is not a DC. Restrict use of the built-in Administrator and adopt tiered administration.",
+    "findings": [
+      {
+        "claim": "DC1.insecurebank.local recorded three 4662 events at 2019-05-08 02:10:43 UTC for insecurebank\\Administrator (RID 500), logon ID 0x40c6511, access mask 0x100.",
+        "evidence_sql": "SELECT computer, event_id, strftime(ts_utc AT TIME ZONE 'UTC', '%Y-%m-%d %H:%M:%S') AS time_utc, json_extract_string(event_data,'$.SubjectDomainName') AS dom, json_extract_string(event_data,'$.SubjectUserName') AS usr, json_extract_string(event_data,'$.SubjectUserSid') AS sid, json_extract_string(event_data,'$.SubjectLogonId') AS logon_id, json_extract_string(event_data,'$.AccessMask') AS mask, count(*) AS n FROM evtx_events GROUP BY ALL",
+        "expected_values": [
+          "DC1.insecurebank.local",
+          "4662",
+          "2019-05-08 02:10:43",
+          "insecurebank",
+          "Administrator",
+          "S-1-5-21-738609754-2819869699-4189121830-500",
+          "0x40c6511",
+          "0x100",
+          "3"
+        ]
+      },
+      {
+        "claim": "The requested rights were GUID 1131f6aa-9c07-11d1-f79f-00c04fc2dcd2 (two events) and 1131f6ad-9c07-11d1-f79f-00c04fc2dcd2 (one event), the directory replication rights associated with DCSync.",
+        "evidence_sql": "SELECT regexp_extract(json_extract_string(event_data,'$.Properties'), '1131f6a[a-f0-9]-[a-f0-9-]+') AS right_guid, count(*) AS n FROM evtx_events GROUP BY 1 ORDER BY 1",
+        "expected_values": [
+          "1131f6aa-9c07-11d1-f79f-00c04fc2dcd2",
+          "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2",
+          "2",
+          "1"
+        ]
+      },
+      {
+        "claim": "Hayabusa flagged all three events as a DCSync indicator, at level med.",
+        "evidence_sql": "SELECT RuleTitle, Level, count(*) AS n FROM hayabusa_detections GROUP BY ALL",
+        "expected_values": [
+          "Active Directory Replication from Non Machine Account - DcSync Indicator",
+          "med",
+          "3"
+        ]
+      }
+    ],
+    "open_questions": [
+      "Source host and IP of the replication request: 4662 does not record them, and the log holds no logon events. Look for 4624 with Logon ID 0x40c6511.",
+      "How the Administrator credential was obtained, and what happened before or after: the file contains only three events from one instant.",
+      "Which accounts or secrets were actually returned: not recorded in these events.",
+      "Whether each event was an audit success or failure: not verified from the indexed fields. Check the Keywords field in the original log.",
+      "Whether this was authorised activity (admin tool, audit or test): this needs confirmation from your team.",
+      "Which tool was used: nothing in these events identifies it."
+    ],
+    "confidence": 0.88
+  },
+  "checked_findings": [
+    {
+      "claim": "DC1.insecurebank.local recorded three 4662 events at 2019-05-08 02:10:43 UTC for insecurebank\\Administrator (RID 500), logon ID 0x40c6511, access mask 0x100.",
+      "evidence_sql": "SELECT computer, event_id, strftime(ts_utc AT TIME ZONE 'UTC', '%Y-%m-%d %H:%M:%S') AS time_utc, json_extract_string(event_data,'$.SubjectDomainName') AS dom, json_extract_string(event_data,'$.SubjectUserName') AS usr, json_extract_string(event_data,'$.SubjectUserSid') AS sid, json_extract_string(event_data,'$.SubjectLogonId') AS logon_id, json_extract_string(event_data,'$.AccessMask') AS mask, count(*) AS n FROM evtx_events GROUP BY ALL",
+      "expected_values": [
+        "DC1.insecurebank.local",
+        "4662",
+        "2019-05-08 02:10:43",
+        "insecurebank",
+        "Administrator",
+        "S-1-5-21-738609754-2819869699-4189121830-500",
+        "0x40c6511",
+        "0x100",
+        "3"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 9 value(s) found"
+    },
+    {
+      "claim": "The requested rights were GUID 1131f6aa-9c07-11d1-f79f-00c04fc2dcd2 (two events) and 1131f6ad-9c07-11d1-f79f-00c04fc2dcd2 (one event), the directory replication rights associated with DCSync.",
+      "evidence_sql": "SELECT regexp_extract(json_extract_string(event_data,'$.Properties'), '1131f6a[a-f0-9]-[a-f0-9-]+') AS right_guid, count(*) AS n FROM evtx_events GROUP BY 1 ORDER BY 1",
+      "expected_values": [
+        "1131f6aa-9c07-11d1-f79f-00c04fc2dcd2",
+        "1131f6ad-9c07-11d1-f79f-00c04fc2dcd2",
+        "2",
+        "1"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 4 value(s) found"
+    },
+    {
+      "claim": "Hayabusa flagged all three events as a DCSync indicator, at level med.",
+      "evidence_sql": "SELECT RuleTitle, Level, count(*) AS n FROM hayabusa_detections GROUP BY ALL",
+      "expected_values": [
+        "Active Directory Replication from Non Machine Account - DcSync Indicator",
+        "med",
+        "3"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 3 value(s) found"
+    }
+  ],
+  "forced": false,
+  "cost_usd": 0.0816305
+}

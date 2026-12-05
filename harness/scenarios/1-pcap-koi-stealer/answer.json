@@ -1,0 +1,170 @@
+{
+  "answer": {
+    "explanation": "# Incident report: Koi Loader/Stealer infection on DESKTOP-RNVO9AT\n\n## Executive summary\nOn **2024-09-04, from about 17:35 UTC**, the Windows host **DESKTOP-RNVO9AT** (172.17.0.99), used by **afletcher** (Andrew Fletcher), communicated with a command-and-control (C2) server at **79.124.78.197** over plain HTTP. Suricata identified the traffic as **Koi Loader / Koi Stealer**.\n\nThe traffic was still going at 18:31 UTC, at the end of the capture, so treat the host as **still compromised**.\n\n## Victim details\n| Item | Value | Source |\n|---|---|---|\n| Hostname | DESKTOP-RNVO9AT (DESKTOP-RNVO9AT.bepositive.com) | DHCP, NTLM |\n| IP address | 172.17.0.99 | DHCP |\n| MAC address | 18:3d:a2:b6:8d:c4 | DHCP |\n| Windows user account | `afletcher` (domain BEPOSITIVE) | Kerberos |\n| User's full name | Andrew Fletcher | LDAP search base object |\n\n## Timeline (UTC, 2024-09-04)\n| Time | Event |\n|---|---|\n| 17:32:31 | Capture begins |\n| 17:35:04 | TLS connection to `www.bellantonicioccolato.it` (46.254.34.201), the suspected delivery site |\n| 17:35:06 | First connection to 79.124.78.197:80 |\n| 17:35:07 | First `POST /foots.php` |\n| 17:35:09 | Second TLS connection to 46.254.34.201, about 461 KB received |\n| 17:35:11 | `GET /index.php?id=&subid=qIOuKk7U` |\n| 17:35:12 | Alert \"Koi Stealer CnC Checkin\", then `POST /index.php`, then alert \"Koi Loader/Stealer CnC Config Inbound\" |\n| 17:36 to 18:31 | Continued `POST /foots.php` requests (48 in total, including the first ones) |\n\n## Indicators of compromise\n**Confirmed malicious (Suricata alerts and Zeek HTTP):**\n- IP: `79.124.78.197`, TCP port 80\n- URL: `http://79.124.78.197/foots.php` (POST, repeated)\n- URL: `http://79.124.78.197/index.php?id=&subid=qIOuKk7U` (GET, check-in)\n- URL: `http://79.124.78.197/index.php` (POST)\n- User-Agent on the `/foots.php` requests: `Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 10.0; WOW64; Trident/7.0; .NET4.0C; .NET4.0E; .NET CLR 2.0.50727; .NET CLR 3.0.30729; .NET CLR 3.5.30729)`. This string imitates an old browser and is weak as an indicator on its own.\n\n**Suspected (my inference from timing, no alert):**\n- Domain: `www.bellantonicioccolato.it`\n- IP: `46.254.34.201`, TCP port 443\n- Why: the first connection started about 2 seconds before the first C2 contact. The two connections received about 668 KB in total, and the site is unlike the other TLS server names listed, which are mostly Microsoft and related services. The content is encrypted, so I cannot show that it delivered the malware. It may be a legitimate site that was compromised.\n\nThe C2 server was contacted by IP address, so I found no C2 domain.\n\n## Scope\n- I saw no connections from the victim to LAN hosts other than the domain controller (172.17.0.17) and the broadcast address. Multicast traffic was not examined as a target.\n- Directory and SMB calls to the domain controller appear in the capture, starting before the first C2 contact. I saw nothing that shows they were malicious, but I did not analyse them in depth.\n- The capture does not show what data was stolen.\n\n## Recommended actions\n1. Isolate DESKTOP-RNVO9AT, preserve memory and disk, then reimage it.\n2. Reset the password and revoke sessions for `afletcher`. Also rotate any credentials saved in browsers or applications on that host, since Koi Stealer is an information stealer.\n3. Block 79.124.78.197. Block the suspected domain and 46.254.34.201 while you investigate them.\n4. Search proxy, DNS and firewall logs for these indicators on other hosts.\n5. Review endpoint logs and browser history to find the initial entry point and any persistence.",
+    "findings": [
+      {
+        "claim": "The victim is 172.17.0.99, MAC 18:3d:a2:b6:8d:c4, hostname DESKTOP-RNVO9AT in bepositive.com.",
+        "evidence_sql": "SELECT client_addr, mac, host_name, domain FROM zeek_dhcp",
+        "expected_values": [
+          "172.17.0.99",
+          "18:3d:a2:b6:8d:c4",
+          "DESKTOP-RNVO9AT",
+          "bepositive.com"
+        ]
+      },
+      {
+        "claim": "The Windows user account on 172.17.0.99 is afletcher.",
+        "evidence_sql": "SELECT client, service, count(*) AS n FROM zeek_kerberos WHERE id_orig_h='172.17.0.99' AND client LIKE 'afletcher%' GROUP BY ALL ORDER BY client, service",
+        "expected_values": [
+          "afletcher/BEPOSITIVE.COM",
+          "krbtgt/BEPOSITIVE.COM"
+        ]
+      },
+      {
+        "claim": "The user's full name is Andrew Fletcher.",
+        "evidence_sql": "SELECT base_object, filter FROM zeek_ldap_search WHERE base_object ILIKE '%fletcher%'",
+        "expected_values": [
+          "CN=Andrew Fletcher,CN=Users,DC=bepositive,DC=com"
+        ]
+      },
+      {
+        "claim": "Suricata flagged Koi Loader/Stealer C2 traffic between 172.17.0.99 and 79.124.78.197 at 17:35:12 UTC.",
+        "evidence_sql": "SELECT signature, src_ip, dest_ip, timestamp FROM suricata_alerts WHERE signature ILIKE '%Koi%' ORDER BY timestamp",
+        "expected_values": [
+          "ET MALWARE Win32/Koi Stealer CnC Checkin (GET)",
+          "ET ATTACK_RESPONSE Koi Loader/Stealer CnC Config Inbound",
+          "79.124.78.197",
+          "172.17.0.99"
+        ]
+      },
+      {
+        "claim": "The C2 URLs are /foots.php (48 POSTs) and /index.php (a GET check-in with subid=qIOuKk7U, and a POST) on 79.124.78.197.",
+        "evidence_sql": "SELECT method, host, uri, count(*) AS n, min(ts_utc) AS first, max(ts_utc) AS last FROM zeek_http WHERE host='79.124.78.197' GROUP BY ALL ORDER BY first",
+        "expected_values": [
+          "/foots.php",
+          "48",
+          "/index.php?id=&subid=qIOuKk7U",
+          "/index.php",
+          "79.124.78.197"
+        ]
+      },
+      {
+        "claim": "The victim made 68 connections to 79.124.78.197 from 17:35:06 to 18:31:52 UTC, and 2 connections to 46.254.34.201 starting at 17:35:04 UTC that received 668525 bytes.",
+        "evidence_sql": "SELECT id_resp_h, count(*) AS n, min(ts_utc) AS first, max(ts_utc) AS last, sum(resp_bytes) AS rb FROM zeek_conn WHERE id_orig_h='172.17.0.99' AND id_resp_h IN ('46.254.34.201','79.124.78.197') GROUP BY ALL ORDER BY first",
+        "expected_values": [
+          "46.254.34.201",
+          "668525",
+          "79.124.78.197",
+          "68"
+        ]
+      },
+      {
+        "claim": "The suspected delivery domain www.bellantonicioccolato.it resolved to the server 46.254.34.201 in the TLS connections (SNI), just before the first C2 contact.",
+        "evidence_sql": "SELECT server_name, id_resp_h, count(*) AS n, min(ts_utc) AS first FROM zeek_ssl WHERE id_resp_h='46.254.34.201' GROUP BY ALL",
+        "expected_values": [
+          "www.bellantonicioccolato.it",
+          "46.254.34.201",
+          "2"
+        ]
+      }
+    ],
+    "open_questions": [
+      "Initial infection vector: how the user reached the malware (email, link, search result or downloaded file) is not shown by the data I reviewed.",
+      "Whether www.bellantonicioccolato.it / 46.254.34.201 delivered the malware cannot be confirmed. The traffic is TLS-encrypted, and the link rests on timing. No URL path is visible.",
+      "I found no DNS lookup for www.bellantonicioccolato.it in the Zeek or Suricata DNS data. The domain-to-IP link comes from the TLS server name. A cached lookup from before the capture is one possible explanation.",
+      "What data was stolen, and how much, cannot be determined. I did not have the decoded contents of the HTTP bodies.",
+      "File names, hashes, processes and persistence on the host need endpoint evidence, which a pcap does not provide."
+    ],
+    "confidence": 0.92
+  },
+  "checked_findings": [
+    {
+      "claim": "The victim is 172.17.0.99, MAC 18:3d:a2:b6:8d:c4, hostname DESKTOP-RNVO9AT in bepositive.com.",
+      "evidence_sql": "SELECT client_addr, mac, host_name, domain FROM zeek_dhcp",
+      "expected_values": [
+        "172.17.0.99",
+        "18:3d:a2:b6:8d:c4",
+        "DESKTOP-RNVO9AT",
+        "bepositive.com"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 4 value(s) found"
+    },
+    {
+      "claim": "The Windows user account on 172.17.0.99 is afletcher.",
+      "evidence_sql": "SELECT client, service, count(*) AS n FROM zeek_kerberos WHERE id_orig_h='172.17.0.99' AND client LIKE 'afletcher%' GROUP BY ALL ORDER BY client, service",
+      "expected_values": [
+        "afletcher/BEPOSITIVE.COM",
+        "krbtgt/BEPOSITIVE.COM"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 2 value(s) found"
+    },
+    {
+      "claim": "The user's full name is Andrew Fletcher.",
+      "evidence_sql": "SELECT base_object, filter FROM zeek_ldap_search WHERE base_object ILIKE '%fletcher%'",
+      "expected_values": [
+        "CN=Andrew Fletcher,CN=Users,DC=bepositive,DC=com"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 1 value(s) found"
+    },
+    {
+      "claim": "Suricata flagged Koi Loader/Stealer C2 traffic between 172.17.0.99 and 79.124.78.197 at 17:35:12 UTC.",
+      "evidence_sql": "SELECT signature, src_ip, dest_ip, timestamp FROM suricata_alerts WHERE signature ILIKE '%Koi%' ORDER BY timestamp",
+      "expected_values": [
+        "ET MALWARE Win32/Koi Stealer CnC Checkin (GET)",
+        "ET ATTACK_RESPONSE Koi Loader/Stealer CnC Config Inbound",
+        "79.124.78.197",
+        "172.17.0.99"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 4 value(s) found"
+    },
+    {
+      "claim": "The C2 URLs are /foots.php (48 POSTs) and /index.php (a GET check-in with subid=qIOuKk7U, and a POST) on 79.124.78.197.",
+      "evidence_sql": "SELECT method, host, uri, count(*) AS n, min(ts_utc) AS first, max(ts_utc) AS last FROM zeek_http WHERE host='79.124.78.197' GROUP BY ALL ORDER BY first",
+      "expected_values": [
+        "/foots.php",
+        "48",
+        "/index.php?id=&subid=qIOuKk7U",
+        "/index.php",
+        "79.124.78.197"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 5 value(s) found"
+    },
+    {
+      "claim": "The victim made 68 connections to 79.124.78.197 from 17:35:06 to 18:31:52 UTC, and 2 connections to 46.254.34.201 starting at 17:35:04 UTC that received 668525 bytes.",
+      "evidence_sql": "SELECT id_resp_h, count(*) AS n, min(ts_utc) AS first, max(ts_utc) AS last, sum(resp_bytes) AS rb FROM zeek_conn WHERE id_orig_h='172.17.0.99' AND id_resp_h IN ('46.254.34.201','79.124.78.197') GROUP BY ALL ORDER BY first",
+      "expected_values": [
+        "46.254.34.201",
+        "668525",
+        "79.124.78.197",
+        "68"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 4 value(s) found"
+    },
+    {
+      "claim": "The suspected delivery domain www.bellantonicioccolato.it resolved to the server 46.254.34.201 in the TLS connections (SNI), just before the first C2 contact.",
+      "evidence_sql": "SELECT server_name, id_resp_h, count(*) AS n, min(ts_utc) AS first FROM zeek_ssl WHERE id_resp_h='46.254.34.201' GROUP BY ALL",
+      "expected_values": [
+        "www.bellantonicioccolato.it",
+        "46.254.34.201",
+        "2"
+      ],
+      "status": "verified",
+      "missing": [],
+      "detail": "all 3 value(s) found"
+    }
+  ],
+  "forced": false,
+  "cost_usd": 1.0064688
+}
