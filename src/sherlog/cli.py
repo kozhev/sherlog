@@ -253,20 +253,19 @@ def cmd_identify(args: argparse.Namespace) -> int:
 
 
 def cmd_ask(args: argparse.Namespace) -> int:
-    """The intended flow: directive + files -> identify -> index -> agent -> explanation."""
-    from sherlog.agent.loop import run_agent
-    from sherlog.agent.query import QueryTool
-    from sherlog.agent.report import render
-    from sherlog.identify.agent import IdentifyTrace, identify_report
-    from sherlog.index.build import build_index
+    """New case: directive + files -> identify -> index -> agent -> explanation.
+    Follow-up (``--case RUN``): the agent only, on that case's index."""
     from sherlog.llm import tracing
     from sherlog.llm.claude_code import ClaudeCodeModel
     from sherlog.runs import RunDir
-    from sherlog.taxonomy import load_taxonomy
 
+    if bool(args.paths) == bool(args.case):
+        raise SystemExit("sherlog ask: give either files (a new case) or --case RUN (a follow-up)")
     cfg = _config(args)
     m = cfg.model
-    run = RunDir(args.runs)
+    case_dir = _case_dir(args.case, args.runs) if args.case else None
+    run = RunDir(case_dir / "asks" if case_dir else args.runs)
+    case_id = case_dir.name if case_dir else run.run_id
     print(f"run {run.run_id}  ({run.path})")
     print(f"directive: {args.directive}")
     run.write_text("directive.txt", args.directive + "\n")
@@ -276,30 +275,65 @@ def cmd_ask(args: argparse.Namespace) -> int:
         f"model: identify={m.identify_model} agent={args.model or m.agent_model} "
         f"via claude-code | tracing: {status.reason}"
     )
-    model = tracing.maybe_traced(base, cfg.tracing, run_id=run.run_id)
+    model = tracing.maybe_traced(base, cfg.tracing, run_id=case_id)  # one thread per case
 
+    if case_dir:
+        case = (case_dir / "index" / "agent_case.txt").read_text()
+        db_path = case_dir / "index" / "index.duckdb"
+        case_md = [f"Follow-up question on case `{case_id}` (its files and index are reused)."]
+        identify_cost, earlier = 0.0, _earlier(case_dir)
+    else:
+        made = _new_case(args, cfg, run, model)
+        if made is None:
+            return 1
+        case, db_path, case_md, identify_cost = made
+        earlier = ""
+    return _answer(args, cfg, run, model, case, db_path, case_md, identify_cost, earlier)
+
+
+def _new_case(args, cfg, run, model):
+    """peek -> identify -> questions -> index. Returns (case text, db, report lines, cost),
+    or None when a file could not be read."""
+    from sherlog.agent.loop import case_text
+    from sherlog.agent.report import case_sections
+    from sherlog.identify.agent import IdentifyTrace, cache_key, identify_report
+    from sherlog.index.build import build_index
+    from sherlog.models import Identification
+    from sherlog.taxonomy import load_taxonomy
+
+    m = cfg.model
     reports = peek_paths(args.paths, cfg)
     broken = _broken(reports)
     if broken:
         _print_broken(broken)
-        return 1
+        return None
     taxonomy = load_taxonomy()
+    cache = Path(args.runs) / ".cache" / "identify"
     idents, identify_cost = {}, 0.0
     for r in reports:
         rel = run.source_dir(r.source_id).relative_to(run.path)
         run.write_json(rel / "peek.json", r)
         if r.depth or r.container or r.physical_type == "empty":
             continue
-        trace = IdentifyTrace()
-        ident = identify_report(r, model, m.identify_model, taxonomy, trace)
+        cached = cache / f"{cache_key(r, m.identify_model, taxonomy)}.json"
+        if cached.is_file():
+            ident = Identification.model_validate_json(cached.read_text())
+            ident = ident.model_copy(update={"source_id": r.source_id})
+            how = f"cached {cached.name[:12]}"
+        else:
+            trace = IdentifyTrace()
+            ident = identify_report(r, model, m.identify_model, taxonomy, trace)
+            identify_cost += sum(x.usage.cost_usd or 0 for x in trace.responses)
+            for req, resp in zip(trace.requests, trace.responses, strict=False):
+                run.log_call(run.path / rel, req, resp, resp.elapsed_s)
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            cached.write_text(ident.model_dump_json(indent=2))
+            how = "model"
         idents[r.source_id] = ident
-        identify_cost += sum(x.usage.cost_usd or 0 for x in trace.responses)
         run.write_json(rel / "identify.json", ident)
-        for req, resp in zip(trace.requests, trace.responses, strict=False):
-            run.log_call(run.path / rel, req, resp, resp.elapsed_s)
         print(
             f"identify: {r.filename} -> {ident.type_id} ({ident.type_label}), "
-            f"confidence {ident.verified_confidence:.2f}"
+            f"confidence {ident.verified_confidence:.2f} ({how})"
         )
 
     # Questions from identify go to the user before anything depends on them.
@@ -329,19 +363,50 @@ def cmd_ask(args: argparse.Namespace) -> int:
         f"\n- {Path(s).name}: {need} not known, so its ts column is empty"
         for s, need in index.needs
     )
-    tool = QueryTool(str(index.db_path))
+    case = case_text(context, catalog)
+    run.write_text("index/agent_case.txt", case)  # follow-ups reuse these exact bytes
+    return case, index.db_path, case_sections(reports, idents, answers, index), identify_cost
+
+
+def _case_dir(case: str, runs: str) -> Path:
+    """``--case``: a run id under ``--runs`` or a run folder path."""
+    d = Path(case) if Path(case).is_dir() else Path(runs) / case
+    if not (d / "index" / "agent_case.txt").is_file():
+        raise SystemExit(f"sherlog ask --case: {d} is not a case folder (no index/agent_case.txt)")
+    return d
+
+
+def _earlier(case_dir: Path, answer_chars: int = 1500) -> str:
+    """The case's earlier questions and answers, oldest first (not their steps)."""
+    out = []
+    for d in [case_dir, *sorted((case_dir / "asks").glob("*"))]:
+        q, a = d / "directive.txt", d / "agent" / "answer.json"
+        if q.is_file() and a.is_file():
+            answer = (json.loads(a.read_text())["answer"] or {}).get("explanation", "")
+            out.append(f"Q: {q.read_text().strip()}\nA: {answer[:answer_chars]}")
+    return "\n\n".join(out)
+
+
+def _answer(args, cfg, run, model, case, db_path, case_md, identify_cost, earlier) -> int:
+    """The agent loop on one case, then the record of it."""
+    from sherlog.agent.loop import run_agent
+    from sherlog.agent.query import QueryTool
+    from sherlog.agent.report import render
+
+    m = cfg.model
+    tool = QueryTool(str(db_path))
     agent_model = args.model or m.agent_model
     try:
         agent = run_agent(
             args.directive,
-            context,
-            catalog,
+            case,
             tool,
             model,
             agent_model,
             run.run_id,
             args.max_steps or m.agent_max_steps,
             args.budget_usd or m.agent_budget_usd,
+            earlier,
         )
     finally:
         tool.close()
@@ -362,17 +427,7 @@ def cmd_ask(args: argparse.Namespace) -> int:
             "cost_usd": agent.cost_usd,
         },
     )
-    md = render(
-        run.run_id,
-        args.directive,
-        reports,
-        idents,
-        answers,
-        index,
-        agent,
-        agent_model,
-        identify_cost,
-    )
+    md = render(run.run_id, args.directive, case_md, agent, agent_model, identify_cost)
     path = run.write_text("conversation.md", md)
     a = agent.answer
     print("\n" + "=" * 78 + "\nANSWER\n" + "=" * 78)
@@ -380,7 +435,14 @@ def cmd_ask(args: argparse.Namespace) -> int:
     print("\nfindings checked by code:")
     for c in agent.checked:
         print(f"  [{c.status.upper()}] {c.claim}")
-    print(f"\nconversation: {path}\nrun folder:   {run.path}")
+    cached = sum(r.usage.cache_read_tokens or 0 for r in agent.responses)
+    sent = sum(r.usage.input_tokens or 0 for r in agent.responses)
+    print(
+        f"\nagent cost ${agent.cost_usd:.4f} (list-price estimate), "
+        f"{cached:,} of {sent:,} input tokens from the prompt cache"
+    )
+    print(f"conversation: {path}\nrun folder:   {run.path}")
+    print(f"follow-up:    sherlog ask --case {args.case or run.run_id} --directive ...")
     return 0
 
 
@@ -459,7 +521,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_not_yet("M5"))
 
     sp = sub.add_parser("ask", help="directive + files -> identify, index, agent, answer")
-    sp.add_argument("paths", nargs="+")
+    sp.add_argument("paths", nargs="*", help="evidence files (a new case)")
+    sp.add_argument("--case", help="run id or folder of an earlier ask: follow-up on its index")
     sp.add_argument("--directive", required=True)
     sp.add_argument(
         "--answer",

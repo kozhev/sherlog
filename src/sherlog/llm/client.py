@@ -39,6 +39,7 @@ class ModelRequest(BaseModel):
 class Usage(BaseModel):
     input_tokens: int | None = None  # includes cache reads/writes when the backend reports them
     output_tokens: int | None = None
+    cache_read_tokens: int | None = None  # part of input_tokens served from the prompt cache
     cost_usd: float | None = None
 
 
@@ -58,6 +59,42 @@ class ModelError(RuntimeError):
 @runtime_checkable
 class Model(Protocol):
     def complete(self, request: ModelRequest) -> ModelResponse: ...
+
+
+class Chat(Protocol):
+    """One conversation: each ``send`` adds a user turn and returns the model's reply,
+    with the request as sent for this turn (system + this turn's text) for the record."""
+
+    base: ModelRequest  # model, system, purpose and schema of every turn
+
+    def send(self, text: str) -> tuple[ModelRequest, ModelResponse]: ...
+
+    def close(self) -> None: ...
+
+
+class OneShotChat:
+    """A conversation over a one-shot ``Model`` (fakes, replays): every send puts all
+    earlier turns into one prompt. ``ClaudeCodeModel.chat`` keeps a live session instead."""
+
+    def __init__(self, model: Model, base: ModelRequest):
+        self.model, self.base, self.turns = model, base, []
+
+    def send(self, text: str) -> tuple[ModelRequest, ModelResponse]:
+        self.turns.append(text)
+        request = self.base.model_copy(update={"prompt": "\n\n".join(self.turns)})
+        response = self.model.complete(request)
+        # a reply can echo untrusted text: it must not close a wrapper in the next prompt
+        self.turns.append(f"(your reply)\n{response.text.replace('</', '<\\/')}")
+        return request, response
+
+    def close(self) -> None:
+        pass
+
+
+def open_chat(model: Model, base: ModelRequest, budget_usd: float) -> Chat:
+    """``base``: model, system, purpose, schema for every turn (its prompt is ignored)."""
+    chat = getattr(model, "chat", None)
+    return chat(base, budget_usd) if chat else OneShotChat(model, base)
 
 
 class FakeModel:

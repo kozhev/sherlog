@@ -1,7 +1,11 @@
 """Stage 3 (first slice): a native ReAct loop that answers a directive with bounded SQL.
 
-Each step is one stateless model call: it gets the directive, the catalog and the whole
-step history, and returns ``{thought, action, sql | answer}`` (structured output).
+The loop is one conversation with the model: the directive is the first turn, each
+tool result the next one, and the model answers every turn with
+``{thought, action, sql | answer}`` (structured output). What stays the same for a case
+(rules, files, index catalog) is the system prompt, and the earlier turns stay as they
+were, so the prompt cache serves them again: a step pays for its new text only. History
+is bounded by the result cap (QueryTool) and the step budget.
 Our code runs the SQL through ``QueryTool`` (read-only, capped) and feeds the result
 back as untrusted data. The loop ends with an answer, or is forced to answer when the
 step or cost budget runs out. Every finding cites an evidence query; code re-runs it
@@ -17,10 +21,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sherlog.agent.query import QueryTool
-from sherlog.llm.client import Model, ModelError, ModelRequest, ModelResponse
+from sherlog.llm.client import Model, ModelError, ModelRequest, ModelResponse, open_chat
 from sherlog.llm.schema import strict_schema
 
-AGENT_PROMPT_VERSION = "agent-v1"
+AGENT_PROMPT_VERSION = "agent-v2"  # v2: one conversation; the case is the system prompt
 
 
 class _Out(BaseModel):
@@ -120,113 +124,117 @@ def _escape(text: str) -> str:
     return text.replace("</", "<\\/")
 
 
-def build_prompt(
-    directive: str,
-    context: str,
-    catalog: dict,
-    history: list[StepRecord],
-    max_steps: int,
-    forced: bool,
-) -> str:
-    parts = [
-        f"Directive from the user:\n{directive}\n",
-        f"Files and what they were identified as (by an earlier step):\n{context}\n",
-        "Index catalog (tables you can query):",
-        "<untrusted_catalog>",
-        _escape(json.dumps(catalog, ensure_ascii=False, indent=1)),
-        "</untrusted_catalog>",
-    ]
-    if history:
-        parts.append("\nYour previous steps and the tool results:")
-    for s in history:  # model output can echo attacker text too: escape all of it
-        parts.append(f"\n## step {s.n}\nthought: {_escape(s.thought)}\nsql: {_escape(s.sql or '')}")
-        parts.append(
-            f"<untrusted_tool_result step={s.n}>\n{_escape(s.result or '')}\n"
-            f"</untrusted_tool_result>"
+def case_text(context: str, catalog: dict) -> str:
+    """The fixed part of a case: files, what they are, and the tables. Saved with the run
+    so follow-up questions send the very same bytes (prompt cache hits need that)."""
+    return "\n".join(
+        [
+            f"Files and what they were identified as (by an earlier step):\n{context}\n",
+            "Index catalog (tables you can query):",
+            "<untrusted_catalog>",
+            _escape(json.dumps(catalog, ensure_ascii=False, indent=1)),
+            "</untrusted_catalog>",
+        ]
+    )
+
+
+def first_turn(directive: str, earlier: str = "") -> str:
+    head = ""
+    if earlier:
+        head = (
+            "Earlier questions in this case and the answers given (context only; "
+            f"re-check anything you rely on):\n{_escape(earlier)}\n\n"
         )
-    used = len(history)
+    return f"{head}Directive from the user:\n{directive}\n"
+
+
+def result_turn(n: int, result: str) -> str:
+    return f"<untrusted_tool_result step={n}>\n{_escape(result)}\n</untrusted_tool_result>\n"
+
+
+def footer(used: int, max_steps: int, forced: bool) -> str:
     if forced:
-        parts.append(
+        return (
             f"\nBudget used up ({used} of {max_steps} steps). You must answer now: "
             "action=answer, with what the results above show."
         )
-    else:
-        parts.append(f"\nStep {used + 1} of at most {max_steps}. Next action?")
-    return "\n".join(parts)
+    return f"\nStep {used + 1} of at most {max_steps}. Next action?"
 
 
 def run_agent(
     directive: str,
-    context: str,
-    catalog: dict,
+    case: str,
     tool: QueryTool,
     model: Model,
     model_name: str,
     run_id: str,
     max_steps: int,
     budget_usd: float,
+    earlier: str = "",
 ) -> AgentRun:
     run = AgentRun()
-    schema = strict_schema(Step)
-    n = 0
-    while True:
-        forced = n >= max_steps or run.cost_usd >= budget_usd
-        prompt = build_prompt(directive, context, catalog, run.steps, max_steps, forced)
-        request = ModelRequest(
-            model=model_name,
-            system=SYSTEM,
-            prompt=prompt,
-            purpose="agent_step",
-            key=run_id,
-            output_schema=schema,
-            max_tokens=8000,
-        )
-        response = model.complete(request)
-        run.requests.append(request)
-        run.responses.append(response)
-        run.cost_usd += response.usage.cost_usd or 0.0
-        n += 1
-        try:
-            step = Step.model_validate_json(response.text)
-        except ValidationError as exc:
-            raise ModelError(f"agent step {n}: invalid step: {exc}") from exc
-        if step.action == "answer":
-            if step.answer is None:
-                raise ModelError(f"agent step {n}: action=answer without an answer")
-            run.answer = step.answer
-            run.forced = forced
+    base = ModelRequest(
+        model=model_name,
+        system=f"{SYSTEM}\nThe case:\n{case}",
+        prompt="",
+        purpose="agent_step",
+        key=run_id,
+        output_schema=strict_schema(Step),
+        max_tokens=8000,
+    )
+    chat = open_chat(model, base, budget_usd)
+    try:
+        turn, n = first_turn(directive, earlier), 0
+        while True:
+            forced = n >= max_steps or run.cost_usd >= budget_usd
+            request, response = chat.send(turn + footer(n, max_steps, forced))
+            run.requests.append(request)
+            run.responses.append(response)
+            run.cost_usd += response.usage.cost_usd or 0.0
+            n += 1
+            try:
+                step = Step.model_validate_json(response.text)
+            except ValidationError as exc:
+                raise ModelError(f"agent step {n}: invalid step: {exc}") from exc
+            if step.action == "answer":
+                if step.answer is None:
+                    raise ModelError(f"agent step {n}: action=answer without an answer")
+                run.answer, run.forced = step.answer, forced
+                run.steps.append(
+                    StepRecord(
+                        n,
+                        step.thought,
+                        "answer",
+                        None,
+                        None,
+                        None,
+                        response.usage.cost_usd,
+                        response.model,
+                    )
+                )
+                break
+            if forced:
+                raise ModelError(f"agent step {n}: budget used up and the model did not answer")
+            if not step.sql:
+                result_text, ok = "error: action=sql needs a query", False
+            else:
+                r = tool.run(step.sql)
+                result_text, ok = r.text, r.ok
             run.steps.append(
                 StepRecord(
                     n,
                     step.thought,
-                    "answer",
-                    None,
-                    None,
-                    None,
+                    "sql",
+                    step.sql,
+                    result_text,
+                    ok,
                     response.usage.cost_usd,
                     response.model,
                 )
             )
-            break
-        if forced:
-            raise ModelError(f"agent step {n}: budget used up and the model did not answer")
-        if not step.sql:
-            result_text, ok = "error: action=sql needs a query", False
-        else:
-            r = tool.run(step.sql)
-            result_text, ok = r.text, r.ok
-        run.steps.append(
-            StepRecord(
-                n,
-                step.thought,
-                "sql",
-                step.sql,
-                result_text,
-                ok,
-                response.usage.cost_usd,
-                response.model,
-            )
-        )
+            turn = result_turn(n, result_text)
+    finally:
+        chat.close()
     run.checked = [check_finding(f, tool) for f in run.answer.findings]
     return run
 

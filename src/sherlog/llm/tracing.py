@@ -29,7 +29,7 @@ from langsmith.address import agent_address
 from langsmith.run_trees import get_cached_client
 
 from sherlog.config import TracingConfig
-from sherlog.llm.client import Model, ModelRequest, ModelResponse
+from sherlog.llm.client import Chat, Model, ModelRequest, ModelResponse, open_chat
 
 _LEGACY_DESTINATIONS = ("LANGSMITH_PROJECT", "LANGCHAIN_PROJECT", "LANGCHAIN_SESSION")
 
@@ -92,7 +92,14 @@ class TracedModel:
         self.version = version
 
     def complete(self, request: ModelRequest) -> ModelResponse:
-        # Stable, non-personal metadata only. thread_id groups one run's calls.
+        return self.traced(request, self.inner.complete)
+
+    def chat(self, base: ModelRequest, budget_usd: float) -> TracedChat:
+        return TracedChat(self, open_chat(self.inner, base, budget_usd))
+
+    def traced(self, request: ModelRequest, call) -> ModelResponse:
+        """``call(request)`` as one LangSmith run, with the request as sent."""
+        # Stable, non-personal metadata only. thread_id groups one case's calls.
         metadata = {
             "purpose": request.purpose,
             "model": request.model,
@@ -112,10 +119,31 @@ class TracedModel:
             process_inputs=lambda inputs: inputs["request"].model_dump(mode="json"),
             process_outputs=lambda out: out.model_dump(mode="json"),
         )
-        def call(request: ModelRequest) -> ModelResponse:
-            return self.inner.complete(request)
+        def run(request: ModelRequest) -> ModelResponse:
+            return call(request)
 
-        return call(request)
+        return run(request)
+
+
+class TracedChat:
+    """Each turn of a conversation becomes one run; its input is that turn's text."""
+
+    def __init__(self, model: TracedModel, inner: Chat):
+        self.model, self.inner = model, inner
+
+    def send(self, text: str) -> tuple[ModelRequest, ModelResponse]:
+        sent: list[ModelRequest] = []
+
+        def call(_request: ModelRequest) -> ModelResponse:
+            request, response = self.inner.send(text)
+            sent.append(request)
+            return response
+
+        response = self.model.traced(self.inner.base.model_copy(update={"prompt": text}), call)
+        return sent[0], response
+
+    def close(self) -> None:
+        self.inner.close()
 
 
 def maybe_traced(model: Model, cfg: TracingConfig, run_id: str | None = None) -> Model:

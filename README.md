@@ -59,11 +59,13 @@ directive + files ─► 1 peek ─► 2 identify ─► 3 index ─► 4 agent 
 3. **Index: turn the evidence into something queryable.** (pinned tools, no network)
    - pcaps go through **Zeek** (connections, DNS, HTTP, TLS, DHCP, Kerberos, SMB...) and **Suricata** with the ET Open rules.
    - EVTX goes through **Hayabusa** with the Sigma rules, and every record is also loaded as-is.
-   - Text becomes lines, JSON becomes rows, and SQLite tables are copied.
+   - Text logs are parsed into records with real fields (time, host, source and destination, user, action): syslog, CEF, PAN-OS, Cisco ASA/FTD, Check Point, key=value. Chats and email become messages. Any other text still gets its lines plus a log template. Times are kept as written; a missing year or day/month order is asked, never guessed.
+   - JSON becomes rows, CSV becomes a table, and SQLite tables are copied.
    - Everything lands in one DuckDB file. Every row says which file it came from.
 4. **Agent: answer by querying, not by reading.** (Claude, ReAct loop)
    - Each step, the model writes one read-only SQL query. Code runs it and returns a capped result (50 rows / 6,000 characters).
    - It aggregates first, then drills down. Step and cost budgets bound the whole loop.
+   - Each question is one conversation, and the case (files and tables) is the system prompt. Claude's prompt cache serves everything already sent, so a step pays only for its new result. Follow-up questions reuse the case's index.
    - Text in the data that tries to instruct the AI is reported, never obeyed.
 5. **Answer: an explanation you can check.**
    - You get a written answer to your directive and a list of findings.
@@ -100,6 +102,7 @@ uv run sherlog ask capture.pcap --directive "What happened on this network?"
 | Command | What it does |
 |---|---|
 | `sherlog ask <files> --directive "..."` | the whole flow; the transcript and traces go to `runs/<id>/` |
+| `sherlog ask --case <id> --directive "..."` | a follow-up question on that case: no re-identify, no re-index |
 | `sherlog peek <files> [--table]` | what each file physically is (PeekReport JSON) |
 | `sherlog identify <files>` | what each file is, with the code checks |
 | `sherlog eval peek` | the peek scoreboard over the edge cases |

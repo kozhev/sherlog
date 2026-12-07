@@ -11,6 +11,8 @@ valid answer after one retry, raises ModelError: there is no "unidentified" plac
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -136,6 +138,13 @@ def _category(type_id: str, taxonomy: Taxonomy) -> str:
         return entry.category
     root = type_id.removeprefix(NEW_PREFIX).split(".")[0]
     return root if root in taxonomy.categories else "generic"
+
+
+def cache_key(report: PeekReport, model_name: str, taxonomy: Taxonomy) -> str:
+    """Same request, same identification: the exact prompts, the model and this code's
+    version. A file already identified (in any case) is then not paid for again."""
+    blob = json.dumps([IDENTIFY_VERSION, model_name, system_prompt(taxonomy), user_prompt(report)])
+    return hashlib.sha256(blob.encode()).hexdigest()
 
 
 def identify_report(
