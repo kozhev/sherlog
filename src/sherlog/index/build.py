@@ -29,9 +29,71 @@ import evtx
 from sherlog.config import Config
 from sherlog.index import tools
 from sherlog.models import Identification, PeekReport
+from sherlog.parse import Settings, parse_source
 
 ZEEK_RUN_METADATA = {"packet_filter", "loaded_scripts", "stats", "capture_loss"}
 MAX_LINE_CHARS = 10_000
+SCHEMAS = {
+    "events": {
+        "source_id": "VARCHAR",
+        "record_no": "BIGINT",
+        "line_no": "BIGINT",
+        "line_end": "BIGINT",
+        "ts": "TIMESTAMP",
+        "tz": "VARCHAR",
+        "ts_utc": "TIMESTAMPTZ",
+        "ts_raw": "VARCHAR",
+        "host": "VARCHAR",
+        "program": "VARCHAR",
+        "event_code": "VARCHAR",
+        "src_ip": "VARCHAR",
+        "src_port": "INTEGER",
+        "dst_ip": "VARCHAR",
+        "dst_port": "INTEGER",
+        "transport": "VARCHAR",
+        "user": "VARCHAR",
+        "action": "VARCHAR",
+        "message": "VARCHAR",
+        "template": "VARCHAR",
+        "parser": "VARCHAR",
+        "fields": "JSON",
+        "raw": "VARCHAR",
+    },
+    "messages": {
+        "source_id": "VARCHAR",
+        "record_no": "BIGINT",
+        "line_no": "BIGINT",
+        "line_end": "BIGINT",
+        "ts": "TIMESTAMP",
+        "ts_raw": "VARCHAR",
+        "sender": "VARCHAR",
+        "text": "VARCHAR",
+        "is_system": "BOOLEAN",
+        "has_media": "BOOLEAN",
+    },
+    "emails": {
+        "source_id": "VARCHAR",
+        "message_no": "BIGINT",
+        "date_utc": "TIMESTAMPTZ",
+        "date_raw": "VARCHAR",
+        "from_addr": "VARCHAR",
+        "to_addr": "VARCHAR",
+        "cc_addr": "VARCHAR",
+        "subject": "VARCHAR",
+        "message_id": "VARCHAR",
+        "in_reply_to": "VARCHAR",
+        "body": "VARCHAR",
+        "body_cut": "BOOLEAN",
+        "attachments": "JSON",
+        "html_only": "BOOLEAN",
+    },
+}
+PRODUCED = {
+    "events": "parsed log records: time (ts as written; ts_utc only when the timezone is "
+    "known), host, src/dst, user, action, Drain3 template, fields JSON, raw",
+    "messages": "parsed chat messages: ts, sender, text, system/media flags",
+    "emails": "parsed emails: date_utc, from/to/cc, subject, body, attachments",
+}
 MAX_TEXT_LINES = 5_000_000
 MAX_EVTX_RECORDS = 2_000_000
 
@@ -52,12 +114,16 @@ class IndexResult:
     db_path: Path
     tables: list[TableInfo] = field(default_factory=list)
     skipped: list[tuple[str, str]] = field(default_factory=list)
+    needs: list[tuple[str, str]] = field(default_factory=list)  # (source, "year" | ...)
+    parse_stats: dict[str, dict] = field(default_factory=dict)
     tool_versions: dict[str, str] = field(default_factory=dict)
 
     def catalog(self) -> dict:
         return {
             "tables": [t.__dict__ for t in self.tables],
             "not_indexed": [{"source_id": s, "reason": r} for s, r in self.skipped],
+            "parsing": self.parse_stats,
+            "missing_for_times": [{"source_id": s, "missing": n} for s, n in self.needs],
             "tools": self.tool_versions,
         }
 
@@ -75,7 +141,7 @@ def _lit(text: str) -> str:
 
 
 class _Builder:
-    def __init__(self, out_dir: Path, cfg: Config):
+    def __init__(self, out_dir: Path, cfg: Config, settings: Settings):
         self.cfg = cfg
         self.out = out_dir
         self.work = out_dir / "derived"
@@ -91,6 +157,8 @@ class _Builder:
         self.hayabusa: list[tuple[str, Path]] = []
         self.evtx_files: list[tuple[str, Path]] = []
         self.lines_files: list[tuple[str, Path]] = []
+        self.parsed: dict[str, list[tuple[str, Path]]] = {}  # table -> parsed row files
+        self.settings = settings
         self.used_names: set[str] = set()
 
     def unique(self, base: str) -> str:
@@ -149,6 +217,7 @@ class _Builder:
             out = work / "lines.jsonl"
             _text_to_jsonl(path, sid, report.encoding, out)
             self.lines_files.append((sid, out))
+            self._parse(sid, path, report, ident, work)
         else:
             self.result.skipped.append((sid, f"no indexer yet for physical type {kind}"))
 
@@ -166,6 +235,35 @@ class _Builder:
         )
         label = ident.type_label if ident else "JSON"
         self.produced[name] = f"{label} (records {records or 'per line'})"
+
+    def _parse(
+        self, sid: str, path: Path, report: PeekReport, ident: Identification | None, work: Path
+    ) -> None:
+        """Text -> parsed rows: CSV via DuckDB's reader, everything else via sherlog.parse."""
+        if ident and ident.record_shape in ("csv", "tsv_with_header"):
+            name = self.unique(f"csv_{_slug(path.stem)}")
+            self.con.execute(
+                f"CREATE TABLE {_q(name)} AS SELECT {_lit(sid)} AS source_id, "
+                f"row_number() OVER () AS record_no, * FROM read_csv({_lit(str(path))}, "
+                f"auto_detect = true, strict_mode = false)"
+            )
+            self.produced[name] = f"{ident.type_label}: CSV rows (DuckDB reader)"
+            return
+        # Without an identification only the default (generic) parsing applies.
+        parsed = parse_source(path, ident.type_id if ident else "", report.encoding, self.settings)
+        out = work / f"{parsed.table}.jsonl"
+        with out.open("w") as fh:
+            for n, row in enumerate(parsed.rows, 1):
+                key = "message_no" if parsed.table == "emails" else "record_no"
+                fh.write(
+                    json.dumps(
+                        {"source_id": sid, key: n, **row}, default=_jsonable, ensure_ascii=False
+                    )
+                    + "\n"
+                )
+        self.parsed.setdefault(parsed.table, []).append((sid, out))
+        self.result.parse_stats[sid] = {"table": parsed.table, **parsed.stats}
+        self.result.needs += [(sid, need) for need in parsed.needs]
 
     def _sqlite(self, sid: str, path: Path) -> None:
         src = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
@@ -240,6 +338,14 @@ class _Builder:
             self.produced["hayabusa_detections"] = "Hayabusa DFIR timeline (Sigma rules)"
         if self.lines_files:
             self._from_files("log_lines", self.lines_files, "newline_delimited", add_source=False)
+        for table, files in sorted(self.parsed.items()):
+            cols = ", ".join(f"{_lit(c)}: {_lit(t)}" for c, t in SCHEMAS[table].items())
+            paths = "[" + ", ".join(_lit(str(f)) for _, f in files) + "]"
+            self.con.execute(
+                f"CREATE TABLE {_q(table)} AS SELECT * FROM read_json({paths}, "
+                f"format = 'newline_delimited', columns = {{{cols}}})"
+            )
+            self.produced[table] = PRODUCED[table]
             self.produced["log_lines"] = "text sources, one row per line (line_no from 1)"
         self._catalog()
         self.con.close()
@@ -387,9 +493,19 @@ def _iso_utc(value: str | None) -> str | None:
 
 
 def build_index(
-    reports: list[PeekReport], idents: dict[str, Identification], out_dir: Path, cfg: Config
+    reports: list[PeekReport],
+    idents: dict[str, Identification],
+    out_dir: Path,
+    cfg: Config,
+    settings: Settings | None = None,
 ) -> IndexResult:
-    builder = _Builder(out_dir, cfg)
+    builder = _Builder(out_dir, cfg, settings or Settings())
     for report in sorted(reports, key=lambda r: r.source_id):
         builder.add(report, idents.get(report.source_id))
     return builder.finish()
+
+
+def _jsonable(value):
+    if isinstance(value, datetime):
+        return value.isoformat()
+    raise TypeError(f"not JSON serializable: {type(value).__name__}")

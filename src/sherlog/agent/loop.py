@@ -61,8 +61,14 @@ How to work:
 - Columns ending in _utc and Suricata/Hayabusa timestamps are UTC. Report times in UTC.
 - JSON text columns (evtx_events.event_data) need json_extract_string(col, '$.path');
   nested Zeek/Suricata fields are structs (alert.signature) or were flattened with _.
-- log_lines holds text files line by line (source_id, line_no, text); a multi-line
-  message continues on the following lines.
+- Parsed text: `events` (log records: ts as written, ts_utc only when the file states its
+  timezone, host, program, src_ip/src_port, dst_ip/dst_port, transport, user, action,
+  message, template = its Drain3 log template, fields = all parsed fields as JSON, raw),
+  `messages` (chats: ts, sender, text, is_system, has_media), `emails` (date_utc,
+  from_addr, to_addr, subject, body). Prefer these over log_lines; group by template to
+  see what kinds of records a file holds. Empty ts means the time could not be completed
+  (no year or unclear day/month): use ts_raw and record order, and say so.
+- log_lines holds every text file line by line (source_id, line_no, text), lossless.
 - Keep `thought` short. Do not repeat a query you already ran.
 
 Rules:

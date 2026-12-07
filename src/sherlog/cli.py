@@ -316,7 +316,8 @@ def cmd_ask(args: argparse.Namespace) -> int:
             print(f"question: {q}\n  answer: {a}")
             answers.append((sid, q, a))
 
-    index = build_index(reports, idents, run.path / "index", cfg)
+    settings = _time_settings(args, reports, idents)
+    index = build_index(reports, idents, run.path / "index", cfg, settings)
     catalog = index.catalog()
     run.write_json("index/catalog.json", catalog)
     print(f"index: {len(index.tables)} table(s), {len(index.skipped)} source(s) not indexed")
@@ -324,6 +325,10 @@ def cmd_ask(args: argparse.Namespace) -> int:
     context = "\n".join(
         f"- {sid}: {i.type_label} ({i.type_id})" for sid, i in idents.items()
     ) + "".join(f"\n- user answered about {Path(s).name}: {q} -> {a}" for s, q, a in answers)
+    context += "".join(
+        f"\n- {Path(s).name}: {need} not known, so its ts column is empty"
+        for s, need in index.needs
+    )
     tool = QueryTool(str(index.db_path))
     agent_model = args.model or m.agent_model
     try:
@@ -377,6 +382,31 @@ def cmd_ask(args: argparse.Namespace) -> int:
         print(f"  [{c.status.upper()}] {c.claim}")
     print(f"\nconversation: {path}\nrun folder:   {run.path}")
     return 0
+
+
+def _time_settings(args: argparse.Namespace, reports, idents):
+    """Facts the files do not state (year, day/month order): from flags, else asked once
+    when the parser finds them missing, else left unknown (times stay empty, not guessed)."""
+    from sherlog.parse import Settings, parse_source
+
+    order = {"day-first": "day_first", "month-first": "month_first"}.get(args.date_order or "")
+    settings = Settings(year=args.year, date_order=order, tz=args.tz)
+    for r in reports:
+        ident = idents.get(r.source_id)
+        if not r.is_text or r.depth or (ident and ident.record_shape in ("csv", "tsv_with_header")):
+            continue
+        needs = parse_source(
+            Path(r.source_id), ident.type_id if ident else "", r.encoding, settings
+        ).needs
+        for need in needs:
+            if need == "year" and settings.year is None and sys.stdin.isatty():
+                a = input(f"\n{r.filename}: its times have no year. Which year? (empty = unknown) ")
+                settings.year = int(a) if a.strip().isdigit() else None
+            if need == "date_order" and settings.date_order is None and sys.stdin.isatty():
+                a = input(f"\n{r.filename}: is 03/11 the 3rd of November (d) or March 11 (m)? ")
+                settings.date_order = {"d": "day_first", "m": "month_first"}.get(a.strip()[:1])
+    print(f"time facts: year={settings.year} date_order={settings.date_order} tz={settings.tz}")
+    return settings
 
 
 def cmd_not_yet(milestone: str):
@@ -440,6 +470,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--model", help="agent model (default [model] agent_model)")
     sp.add_argument("--max-steps", type=int, help="agent step budget")
     sp.add_argument("--budget-usd", type=float, help="agent cost budget (list-price estimate)")
+    sp.add_argument("--year", type=int, help="year of log times that do not state one")
+    sp.add_argument(
+        "--date-order",
+        choices=["day-first", "month-first"],
+        help="how to read dates like 03/11 when the file cannot tell",
+    )
+    sp.add_argument("--tz", help='timezone of times that state none, e.g. "+02:00" or "UTC"')
     sp.add_argument("--runs", default=str(REPO_ROOT / "runs"), help="run directory root")
     sp.set_defaults(func=cmd_ask)
 

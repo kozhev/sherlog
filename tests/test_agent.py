@@ -152,7 +152,13 @@ def test_index_text_json_and_sqlite(tmp_path):
         Config(),
     )
     rows = {t.name: t.rows for t in res.tables}
-    assert rows == {"log_lines": 3, "json_eve": 2, "json_doc": 2, "sqlite_m_message": 1}
+    assert rows == {
+        "log_lines": 3,
+        "events": 3,
+        "json_eve": 2,
+        "json_doc": 2,
+        "sqlite_m_message": 1,
+    }
     tool = QueryTool(str(res.db_path))
     try:
         assert "line three" in tool.run("SELECT text FROM log_lines WHERE line_no = 3").text
