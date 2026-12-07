@@ -1,0 +1,110 @@
+run 20261205T163436Z-c655fa  (runs/20261205T163436Z-c655fa)
+directive: We think one of our Windows machines got infected. LAN is 192.168.1.0/24, domain spoonwatch.net, domain controller 192.168.1.9 (SPOONWATCH-DC). From this pcap, write an incident report: executive summary (when, who, what), the infected host's details (hostname, IP address, MAC address, Windows user account name), and the indicators of compromise (IP addresses, domains, URLs).
+model: identify=sonnet agent=sonnet via claude-code | tracing: tracing to LangSmith
+identify: capture.pcap -> capture.pcap (libpcap packet capture (v2.4, Ethernet, microsecond timestamps) of a Windows domain-joined network), confidence 0.99
+index: 19 table(s), 0 source(s) not indexed
+step 1: Start with Suricata alerts to identify the malicious activity and affected host.
+  sql: SELECT signature, src_ip, dest_ip, dest_port, count(*) n, min(timestamp) first, max(timestamp) last FROM suricata_alerts GROUP BY ALL ORDER BY first
+  -> [8 row(s) shown]
+step 2: Identify the host: DHCP, Kerberos clients, and NTLM for hostname, MAC and user.
+  sql: SELECT 'dhcp' k, client_addr || ' / ' || coalesce(assigned_addr,'') a, mac b, host_name c, coalesce(client_fqdn,'') || ' ' || coalesce(domain,'') d FROM zeek_dh
+  -> [28 row(s) shown]
+step 3: Host identity is established. Now review HTTP, DNS and TLS traffic to find IOCs and the infection chain.
+  sql: SELECT strftime(ts_utc AT TIME ZONE 'UTC','%H:%M:%S') t, id_orig_h, id_resp_h, method, host, uri, status_code sc, request_body_len req, response_body_len resp, 
+  -> [16 row(s) shown]
+step 4: Check external connections with DNS names and TLS SNI for other suspicious contacts, especially around the stealer activity.
+  sql: WITH d AS (SELECT a AS ip, string_agg(DISTINCT query, ',') q FROM (SELECT query, unnest(answers) a FROM zeek_dns) GROUP BY a), s AS (SELECT id_resp_h ip, string
+  -> [17 row(s) shown]
+step 5: unused
+  sql: SELECT query, qtype_name, rcode_name, answers, count(*) n, min(ts_utc) f FROM zeek_dns WHERE ts_utc BETWEEN '2022-01-07 16:06:00+00' AND '2022-01-07 16:09:00+00
+  -> [3 row(s) shown]
+step 6: Check for a delivery vector and anything notable around the infection: SMB file activity, internal connections to non-DC hosts, and the conn record to the C2.
+  sql: SELECT 'smbfile' k, strftime(ts_utc AT TIME ZONE 'UTC','%H:%M:%S') t, id_resp_h, CAST(id_resp_p AS VARCHAR) p, action a, coalesce(path,'') || ' | ' || coalesce(
+  -> [50 row(s) shown; MORE ROWS EXIST (cap 50 rows / 6000 chars): aggregate or filter to see them]
+step 7: unused
+  sql: SELECT 1
+  -> [1 row(s) shown]
+step 8: The directive says the DC is 192.168.1.9, but traffic goes to 192.168.1.2. Check what DNS resolves for the DC and whether .9 appears at all.
+  sql: SELECT 'dns' k, query a, array_to_string(answers, ',') b, count(*) n FROM zeek_dns WHERE lower(query) LIKE '%spoonwatch%' AND answers IS NOT NULL GROUP BY ALL U
+  -> [10 row(s) shown]
+step 9: Check the files exchanged with the C2 and which LAN hosts appear in the capture, to confirm scope before reporting.
+  sql: SELECT 'file' k, strftime(ts_utc AT TIME ZONE 'UTC','%H:%M:%S') a, coalesce(mime_type,'') b, coalesce(filename,'') c, CAST(seen_bytes AS VARCHAR) d, CAST(is_ori
+  -> [9 row(s) shown]
+step 10: The host, the infection traffic and the scope are established, so I can write the report.
+
+==============================================================================
+ANSWER
+==============================================================================
+# Incident report: information-stealer infection on DESKTOP-GXMYNO2
+
+## 1. Executive summary
+- **When:** 2022-01-07, starting 16:07:32 UTC. The single connection to the malicious server lasted about 5 seconds. The capture runs from about 16:04:09 to 16:16:39 UTC.
+- **Who:** host **DESKTOP-GXMYNO2** (192.168.1.216), with domain user **steve.smith** seen on it.
+- **What:** the host contacted **2.56.57.108** over plain HTTP. It downloaded seven Windows executables or DLLs disguised as `.jpg` files, requested `/osk//main.php`, then uploaded a ZIP archive (`_5861695120.zip`) to `/osk/`.
+- **Malware:** Suricata flagged the traffic as **Vidar/Arkei/Megumin/Oski Stealer**. The signature covers that whole group. The `/osk/` path suggests Oski, but that is my inference.
+- **Impact:** treat data as stolen. An alert reports a `Chrome_Default.txt` name inside the zipped upload, which points to browser data being taken. The server answered the requests with HTTP 200 (`zeek_http`). I could not see the archive's contents.
+
+## 2. Infected host
+| Item | Value | Source |
+|---|---|---|
+| Hostname | DESKTOP-GXMYNO2 (DESKTOP-GXMYNO2.spoonwatch.net) | `zeek_dhcp` |
+| IP address | 192.168.1.216 | `zeek_dhcp` |
+| MAC address | 9c:5c:8e:32:58:f9 | `zeek_dhcp` |
+| Windows user | steve.smith (domain SPOONWATCH) | `zeek_kerberos`, `zeek_ntlm` |
+
+## 3. Timeline (UTC, 2022-01-07)
+| Time | Event |
+|---|---|
+| 16:04:09 | Capture starts with the host's DHCP exchange; domain activity follows |
+| 16:07:32 | Connection to 2.56.57.108:80 opens; first download |
+| 16:07:32 to 16:07:34 | Seven executable/DLL downloads (`zeek_http`, `zeek_files`) |
+| 16:07:35 | POST to `/osk//main.php`, then ZIP upload to `/osk/` |
+| about 16:07:37 | Connection ends (reset by the host) |
+
+## 4. Indicators of compromise
+**IP address**
+- `2.56.57.108` (TCP 80): download and upload server
+
+**Domains**
+- None found for the malicious server. The requests used the bare IP as the Host header, and I saw no DNS name resolving to it.
+
+**URLs** (all HTTP **POST**)
+- `http://2.56.57.108/osk//1.jpg`
+- `http://2.56.57.108/osk//2.jpg`
+- `http://2.56.57.108/osk//3.jpg`
+- `http://2.56.57.108/osk//4.jpg`
+- `http://2.56.57.108/osk//5.jpg`
+- `http://2.56.57.108/osk//6.jpg`
+- `http://2.56.57.108/osk//7.jpg`
+- `http://2.56.57.108/osk//main.php`
+- `http://2.56.57.108/osk/` (upload)
+
+**Other**
+- Uploaded file: `_5861695120.zip` (379,485 bytes seen by Zeek)
+- No User-Agent header was recorded on the requests to this server
+
+## 5. Scope and notes
+- **Domain controller address differs from your description.** In this capture, SPOONWATCH-DC.spoonwatch.net is **192.168.1.2**, not 192.168.1.9. I saw no connections to or from 192.168.1.9. Please check your records.
+- 192.168.1.216 is the only 192.168.1.x host that originated connections in `zeek_conn`. This capture cannot clear other machines on the LAN.
+- The other external destinations I reviewed had Microsoft, Windows Update, Bing or MSN names. I did not treat them as indicators.
+- The NTLM alerts at 16:04:51 are informational, between the host and the DC. I did not treat them as part of the infection.
+
+## 6. Recommended actions
+1. Isolate DESKTOP-GXMYNO2 and reimage it after collecting forensic data.
+2. Reset steve.smith's password, plus any credentials saved in that user's browsers, and revoke active sessions.
+3. Block 2.56.57.108 and search proxy and firewall logs for it and for the `/osk/` paths.
+4. Check the host to find how the malware arrived and ran. The traffic reviewed does not show this.
+
+findings checked by code:
+  [VERIFIED] The host at 192.168.1.216 is DESKTOP-GXMYNO2 with MAC 9c:5c:8e:32:58:f9.
+  [VERIFIED] The domain user steve.smith authenticated from 192.168.1.216 on DESKTOP-GXMYNO2.
+  [VERIFIED] Suricata raised 9 Vidar/Arkei/Megumin/Oski Stealer alerts for traffic from 192.168.1.216 to 2.56.57.108.
+  [VERIFIED] The host POSTed to seven .jpg URLs that returned executables, then to main.php, then uploaded _5861695120.zip to /osk/.
+  [VERIFIED] An alert flagged a Chrome_Default.txt filename inside the zipped outbound POST.
+  [VERIFIED] There was one connection to 2.56.57.108, from source port 49738, ending in a reset by the originator (RSTO).
+  [VERIFIED] The domain controller spoonwatch-dc.spoonwatch.net resolves to 192.168.1.2, not 192.168.1.9.
+  [VERIFIED] No connections involve 192.168.1.9.
+  [VERIFIED] 192.168.1.216 is the only 192.168.1.x connection originator, with 165 connections.
+
+conversation: runs/20261205T163436Z-c655fa/conversation.md
+run folder:   runs/20261205T163436Z-c655fa

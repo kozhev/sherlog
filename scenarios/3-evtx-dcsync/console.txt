@@ -1,0 +1,64 @@
+run 20261205T163625Z-5790c0  (runs/20261205T163625Z-5790c0)
+directive: This Security log was exported from one of our domain controllers after our SIEM fired an alert. What happened? Which account did it, on which machine, and when? How serious is it and what should we do?
+model: identify=sonnet agent=sonnet via claude-code | tracing: tracing to LangSmith
+identify: dc-security.evtx -> eventlog.windows.evtx.security (Windows Security event log (EVTX), Microsoft-Windows-Security-Auditing event 4662 from DC1.insecurebank.local), confidence 0.99
+index: 2 table(s), 0 source(s) not indexed
+step 1: Also read the Hayabusa detections.
+  sql: SELECT RecordID, Timestamp, RuleTitle, Level, Computer, EventID, Details, ExtraFieldInfo FROM hayabusa_detections ORDER BY RecordID
+  -> [3 row(s) shown; 3 long cell(s) cut]
+step 2: Read the full raw event data to see the GUIDs, subject SID and logon ID that the Hayabusa output truncated.
+  sql: SELECT record_id, ts_utc, computer, event_id, json_extract_string(event_data,'$.SubjectUserSid') sid, json_extract_string(event_data,'$.SubjectUserName') usr, j
+  -> [3 row(s) shown]
+step 3: The three events and detections are fully reviewed and the log holds nothing else, so I can answer.
+
+==============================================================================
+ANSWER
+==============================================================================
+## What happened
+The log is consistent with a **DCSync attack**: an account used Active Directory replication rights, which normally only domain controllers use, to request directory data. DCSync is used to pull password hashes out of AD without running code on the DC's disk.
+
+- **Account:** `insecurebank\Administrator`, SID `S-1-5-21-738609754-2819869699-4189121830-500`. RID 500 is the built-in domain Administrator.
+- **Machine:** the events were recorded on `DC1.insecurebank.local`, the DC that received the request. **The machine the request came from is not in this log.**
+- **When:** **2019-05-08 02:10:43.487217 UTC**, the timestamp of all three events.
+- **Logon session:** `0x40c6511`.
+
+## Evidence
+- `evtx_events` holds three events, all ID 4662, with access mask `0x100` (control access) on the same object, `{c6faf700-bfe4-452a-a766-424f84c29583}`.
+- Two request right `{1131f6aa-9c07-11d1-f79f-00c04fc2dcd2}` and one requests `{1131f6ad-9c07-11d1-f79f-00c04fc2dcd2}`.
+- From general AD knowledge, not from the index, these are **DS-Replication-Get-Changes** and **DS-Replication-Get-Changes-All**. The second covers secret data such as password hashes. The object type `{19195a5b-6da0-11d0-afd3-00c04fd930c9}` is the domain object class (domainDNS).
+- `hayabusa_detections` flagged all three as "Active Directory Replication from Non Machine Account - DcSync Indicator".
+
+## How serious
+**Treat it as critical: assume full domain compromise until you can show otherwise.** The rule itself rates it only `med`; the higher rating is my judgement.
+- The account is the built-in Administrator, so whoever used it already had very high privileges.
+- If replication succeeded, any account's password hash may have been taken, including `krbtgt`. That would allow forged Kerberos tickets (Golden Ticket).
+
+**Limits:** these events show replication rights being exercised. They do not show which accounts or how much data were returned. I also did not verify from the indexed fields whether each event was an audit success or failure. They cannot tell an attacker from an administrator or tool deliberately using this account. Confirm quickly whether any authorised activity (migration, password audit, sync tool, red team test) was running then.
+
+The event date is 2019. If your SIEM alert is recent, check that this is the right export and that the DC clock was correct.
+
+## What to do
+**Now**
+1. Start incident response. Preserve the full Security logs from every DC, plus network and endpoint data, before they roll over.
+2. Find the source: look for event 4624 on DC1 with Logon ID `0x40c6511` to get the source IP, workstation and logon type. Check 4672 for the same session.
+3. Isolate that source host and collect memory and disk.
+4. Make sure you have another controlled admin account, then reset the Administrator password and end its sessions. Disable it if your operations allow.
+
+**Containment and recovery**
+
+5. Reset `krbtgt` **twice**, allowing replication and the maximum ticket lifetime between resets.
+6. Reset privileged and service account passwords, and plan a domain-wide reset. Include DC machine accounts, trust keys and the DSRM password.
+7. Review who holds replication rights on the domain root and remove anything unexpected.
+
+**Hunt and harden**
+
+8. Look for earlier compromise (how the Administrator credential was obtained) and later activity: new accounts, group changes, new services or tasks, unusual Kerberos tickets and lateral movement.
+9. Alert on directory replication requests from any address that is not a DC. Restrict use of the built-in Administrator and adopt tiered administration.
+
+findings checked by code:
+  [VERIFIED] DC1.insecurebank.local recorded three 4662 events at 2019-05-08 02:10:43 UTC for insecurebank\Administrator (RID 500), logon ID 0x40c6511, access mask 0x100.
+  [VERIFIED] The requested rights were GUID 1131f6aa-9c07-11d1-f79f-00c04fc2dcd2 (two events) and 1131f6ad-9c07-11d1-f79f-00c04fc2dcd2 (one event), the directory replication rights associated with DCSync.
+  [VERIFIED] Hayabusa flagged all three events as a DCSync indicator, at level med.
+
+conversation: runs/20261205T163625Z-5790c0/conversation.md
+run folder:   runs/20261205T163625Z-5790c0

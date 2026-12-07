@@ -1,28 +1,21 @@
+# Python / uv
 .venv/
-data/
-*.db
-.env
 __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Private planning notes (PLAN.md, TEAM_LOG.md)
-notes/
-
-# Downloaded sample datasets (not ours to redistribute; can be large)
-samples/
-
-# Harness run traces (may contain sample text and model prompts)
-runs/
-
-# Local secrets for the whole project (LangSmith key...). Visible on purpose, never committed.
+# Secrets and machine-specific settings (template: local.env.example)
 /local.env
+.env
 
-# Files staged for harness runs (copies of samples, may be sensitive)
-harness/input/
+# Evidence and generated data, never committed:
+# samples (datasets, may be a symlink), input (files staged for runs),
+# runs (prompts, model calls and indexes: contain sample data),
+# .tools (downloaded tools and rule sets: scripts/fetch_tools.sh)
+/samples
+/input
+/runs
+/.tools
 
-# Local Claude Code tooling (installed skills), not part of the product
-.claude/
-
-# Downloaded analysis tools and rule sets (Hayabusa binary, Suricata ET Open rules)
-harness/.tools/
+# Local tooling
+/.claude

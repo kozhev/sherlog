@@ -1,0 +1,18 @@
+# Sherlog config. Every key is optional; defaults live in src/sherlog/config.py.
+
+[model]
+backend = "claude-code"     # Claude through the Claude Code CLI login (no API key)
+identify_model = "sonnet"
+# The Claude Code binary: `claude` on PATH, or SHERLOG_CLAUDE_PATH in local.env
+# (machine-specific, so it is not in this committed file).
+
+[tracing]
+# LangSmith tracing of model calls (identify / directive / relevance).
+# enabled = true needs LANGSMITH_API_KEY (in local.env, never here); without it the run stops.
+# Environment variables with the same meaning win over these values.
+enabled = true
+endpoint = "https://api.smith.langchain.com"   # LANGSMITH_ENDPOINT
+agent_id = "lol"                                # LANGSMITH_AGENT_ID
+agent_environment = "local"                     # LANGSMITH_AGENT_ENVIRONMENT
+hide_inputs = false
+hide_outputs = false
